@@ -1,4 +1,5 @@
 name: AIU1 experimental model training
+run-name: AIU1 full dataset retraining
 
 on:
   # Trains once when introduced; later runs can be started manually.
