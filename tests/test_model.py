@@ -93,6 +93,14 @@ def test_four_real_resolution_profiles_produce_1080p():
             assert tuple(output.shape) == (1, 3, 54, 96)
 
 
+def test_ultra_performance_profile_is_exact_3x():
+    profile = RESOLUTION_MODES["Ultra-desempenho"]
+    assert (profile.input_width, profile.input_height) == (640, 360)
+    assert (profile.output_width, profile.output_height) == (1920, 1080)
+    assert profile.output_width / profile.input_width == 3.0
+    assert profile.output_height / profile.input_height == 3.0
+
+
 def test_first_step_backpropagates_to_feature_trunk():
     torch.manual_seed(12)
     model = AIU1Net(channels=8)
