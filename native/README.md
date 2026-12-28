@@ -70,3 +70,10 @@ A aplicação agora possui um fluxo contínuo de captura da janela selecionada, 
 O processamento ao vivo agora apresenta o frame reconstruído em uma janela Win32 topmost, sem ativação e configurada para permitir passagem de cliques, posicionada sobre a área cliente da janela capturada. A imagem de prévia do painel é atualizada separadamente em intervalos mais longos; a apresentação do overlay não depende mais de salvar e reler JPEG a cada frame.
 
 O overlay usa uma janela layered e cópia de pixels para o DIB/UpdateLayeredWindow. Isso é um primeiro caminho funcional de apresentação, **não** uma implementação de baixa latência: o custo de cópia/composição pode ser alto e ainda não há sincronização com o compositor ou VRR. Jogos em fullscreen exclusivo, anti-cheat, HDR e algumas configurações multi-monitor podem impedir ou degradar a captura/overlay. Feche o overlay pelo botão Parar antes de mudar a janela alvo.
+
+
+## Leitura D3D11 não bloqueante
+
+A captura ao vivo usa um anel de três texturas staging D3D11. Cada cópia GPU→staging é marcada com uma query EVENT; a CPU só mapeia o buffer depois que a query confirma a conclusão. Se os três slots estiverem ocupados, o frame novo é descartado em vez de bloquear a thread. Quando mais de um frame fica pronto, os mais antigos são descartados e o mais recente é processado.
+
+Isso remove a chamada de leitura síncrona imediatamente após `CopyResource`, mas **não** transforma o pipeline em zero-copy: a entrada ainda é convertida para RGB/float na CPU e entregue ao ONNX Runtime em memória de CPU. A apresentação continua usando DIB/UpdateLayeredWindow. O desempenho e a latência precisam ser medidos em GPU real; CI valida compilação e comportamento básico, não aceleração DirectML no hardware do usuário.

@@ -15,6 +15,8 @@
 #include <QStandardPaths>
 #include <QUrl>
 #include <exception>
+#include <array>
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -44,6 +46,143 @@ QString providers_text(const std::vector<std::string>& providers) {
     return values.isEmpty() ? QStringLiteral("nenhum provider reportado")
                             : values.join(QStringLiteral(", "));
 }
+
+struct ReadbackFrame {
+    QImage image;
+    std::uint64_t sequence{0};
+};
+
+// D3D11 staging ring: CopyResource is queued on the GPU, then Map is attempted
+// only after an EVENT query reports completion. This keeps the render thread
+// from synchronously waiting for every GPU->CPU transfer.
+class AsyncD3D11ReadbackQueue final {
+public:
+    bool submit(ID3D11Texture2D* source, std::uint64_t sequence) {
+        if (!source) return false;
+        D3D11_TEXTURE2D_DESC source_desc{};
+        source->GetDesc(&source_desc);
+        if (source_desc.Width == 0 || source_desc.Height == 0 ||
+            source_desc.Width > 8192 || source_desc.Height > 8192 ||
+            source_desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+            source_desc.SampleDesc.Count != 1) {
+            throw std::runtime_error("Formato ou dimensão da textura capturada não suportado (esperado BGRA8 sem MSAA).");
+        }
+
+        if (!device_) {
+            source->GetDevice(device_.GetAddressOf());
+            if (!device_) throw std::runtime_error("Não foi possível obter o device D3D11 da captura.");
+            device_->GetImmediateContext(context_.GetAddressOf());
+            if (!context_) throw std::runtime_error("Não foi possível obter o contexto imediato D3D11.");
+        }
+
+        for (std::size_t offset = 0; offset < slots_.size(); ++offset) {
+            const std::size_t index = (next_slot_ + offset) % slots_.size();
+            Slot& slot = slots_[index];
+            if (slot.pending) continue;
+            ensure_slot(slot, source_desc);
+            context_->CopyResource(slot.staging.Get(), source);
+            context_->End(slot.ready_query.Get());
+            slot.sequence = sequence;
+            slot.pending = true;
+            next_slot_ = (index + 1u) % slots_.size();
+            return true;
+        }
+
+        ++dropped_submissions_;
+        return false;
+    }
+
+    std::optional<ReadbackFrame> try_take_latest() {
+        if (!context_) return std::nullopt;
+        std::array<bool, 3> ready{};
+        std::optional<std::size_t> latest_index;
+        std::uint64_t latest_sequence = 0;
+
+        for (std::size_t index = 0; index < slots_.size(); ++index) {
+            Slot& slot = slots_[index];
+            if (!slot.pending) continue;
+            BOOL completed = FALSE;
+            const HRESULT result = context_->GetData(
+                slot.ready_query.Get(), &completed, sizeof(completed),
+                D3D11_ASYNC_GETDATA_DONOTFLUSH);
+            if (FAILED(result)) winrt::check_hresult(result);
+            if (result != S_OK || completed == FALSE) continue;
+            ready[index] = true;
+            if (!latest_index || slot.sequence > latest_sequence) {
+                latest_index = index;
+                latest_sequence = slot.sequence;
+            }
+        }
+
+        if (!latest_index) return std::nullopt;
+        Slot& chosen = slots_[*latest_index];
+        QImage image(static_cast<int>(chosen.desc.Width),
+                     static_cast<int>(chosen.desc.Height), QImage::Format_ARGB32);
+        if (image.isNull()) throw std::runtime_error("Falha ao alocar buffer de imagem lida da GPU.");
+
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const HRESULT map_result = context_->Map(
+            chosen.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+        if (FAILED(map_result)) winrt::check_hresult(map_result);
+        const std::size_t row_bytes = static_cast<std::size_t>(chosen.desc.Width) * 4u;
+        for (std::uint32_t y = 0; y < chosen.desc.Height; ++y) {
+            std::memcpy(image.scanLine(static_cast<int>(y)),
+                static_cast<const std::uint8_t*>(mapped.pData) +
+                    static_cast<std::size_t>(y) * mapped.RowPitch,
+                row_bytes);
+        }
+        context_->Unmap(chosen.staging.Get(), 0);
+
+        // Ready but older frames are intentionally discarded: interactive
+        // upscaling values freshness more than processing a backlog.
+        for (std::size_t index = 0; index < slots_.size(); ++index) {
+            if (ready[index]) slots_[index].pending = false;
+        }
+        return ReadbackFrame{std::move(image), latest_sequence};
+    }
+
+    std::uint64_t dropped_submissions() const noexcept { return dropped_submissions_; }
+
+private:
+    struct Slot {
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+        Microsoft::WRL::ComPtr<ID3D11Query> ready_query;
+        D3D11_TEXTURE2D_DESC desc{};
+        std::uint64_t sequence{0};
+        bool pending{false};
+    };
+
+    void ensure_slot(Slot& slot, const D3D11_TEXTURE2D_DESC& source_desc) {
+        if (slot.staging && slot.ready_query &&
+            slot.desc.Width == source_desc.Width &&
+            slot.desc.Height == source_desc.Height &&
+            slot.desc.Format == source_desc.Format) return;
+
+        slot.staging.Reset();
+        slot.ready_query.Reset();
+        D3D11_TEXTURE2D_DESC staging_desc = source_desc;
+        staging_desc.Usage = D3D11_USAGE_STAGING;
+        staging_desc.BindFlags = 0;
+        staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        staging_desc.MiscFlags = 0;
+        winrt::check_hresult(device_->CreateTexture2D(
+            &staging_desc, nullptr, slot.staging.GetAddressOf()));
+
+        D3D11_QUERY_DESC query_desc{};
+        query_desc.Query = D3D11_QUERY_EVENT;
+        query_desc.MiscFlags = 0;
+        winrt::check_hresult(device_->CreateQuery(
+            &query_desc, slot.ready_query.GetAddressOf()));
+        slot.desc = source_desc;
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11Device> device_;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
+    std::array<Slot, 3> slots_{};
+    std::size_t next_slot_{0};
+    std::uint64_t dropped_submissions_{0};
+};
+
 }
 
 AppController::AppController(QObject* parent)
@@ -471,15 +610,10 @@ void AppController::startLiveProcessing() {
             GraphicsCaptureSource capture;
             OverlayPresenter overlay;
             capture.start(target, static_cast<std::uint32_t>(dxgi_adapter));
-            Microsoft::WRL::ComPtr<ID3D11Device> device;
-            Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
-            Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
-            D3D11_TEXTURE2D_DESC staging_desc{};
-            bool has_staging = false;
+            AsyncD3D11ReadbackQueue readback;
             const std::size_t input_plane = static_cast<std::size_t>(input_width) * input_height;
             std::vector<float> input(input_plane * 3u);
             std::uint64_t processed = 0;
-            std::uint64_t published = 0;
             std::uint64_t last_sequence = 0;
             auto report_time = std::chrono::steady_clock::now();
             auto publish_time = report_time;
@@ -494,59 +628,21 @@ void AppController::startLiveProcessing() {
             }, Qt::QueuedConnection);
 
             while (!live_stop_.load()) {
-                auto frame = capture.try_get_latest();
-                if (!frame.has_value()) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                auto captured = capture.try_get_latest();
+                if (captured.has_value() && captured->sequence != last_sequence) {
+                    last_sequence = captured->sequence;
+                    if (captured->texture) readback.submit(captured->texture.Get(), captured->sequence);
+                }
+
+                auto readback_frame = readback.try_take_latest();
+                if (!readback_frame.has_value()) {
                     if (!capture.is_running() && capture.last_error() != 0)
                         throw std::runtime_error("Windows Graphics Capture encerrou com HRESULT " +
                             std::to_string(capture.last_error()));
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;
                 }
-                if (frame->sequence == last_sequence) continue;
-                last_sequence = frame->sequence;
-                if (!frame->texture) continue;
-
-                D3D11_TEXTURE2D_DESC source_desc{};
-                frame->texture->GetDesc(&source_desc);
-                if (source_desc.Width == 0 || source_desc.Height == 0 ||
-                    source_desc.Width > 8192 || source_desc.Height > 8192 ||
-                    source_desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM || source_desc.SampleDesc.Count != 1)
-                    throw std::runtime_error("Formato ou dimensão da textura capturada não suportado (esperado BGRA8 sem MSAA).");
-                if (!device) {
-                    frame->texture->GetDevice(device.GetAddressOf());
-                    if (!device) throw std::runtime_error("Não foi possível obter o device D3D11 da captura.");
-                    device->GetImmediateContext(context.GetAddressOf());
-                    if (!context) throw std::runtime_error("Não foi possível obter o contexto imediato D3D11.");
-                }
-
-                if (!has_staging || staging_desc.Width != source_desc.Width ||
-                    staging_desc.Height != source_desc.Height || staging_desc.Format != source_desc.Format) {
-                    staging.Reset();
-                    staging_desc = source_desc;
-                    staging_desc.Usage = D3D11_USAGE_STAGING;
-                    staging_desc.BindFlags = 0;
-                    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                    staging_desc.MiscFlags = 0;
-                    winrt::check_hresult(device->CreateTexture2D(&staging_desc, nullptr, staging.GetAddressOf()));
-                    has_staging = true;
-                }
-
-                context->CopyResource(staging.Get(), frame->texture.Get());
-                D3D11_MAPPED_SUBRESOURCE mapped{};
-                const HRESULT map_result = context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
-                if (FAILED(map_result)) winrt::check_hresult(map_result);
-                QImage bgra(static_cast<int>(source_desc.Width), static_cast<int>(source_desc.Height), QImage::Format_ARGB32);
-                if (bgra.isNull()) {
-                    context->Unmap(staging.Get(), 0);
-                    throw std::runtime_error("Falha ao alocar buffer de imagem capturada.");
-                }
-                const auto* source_bytes = static_cast<const std::uint8_t*>(mapped.pData);
-                const std::size_t row_bytes = static_cast<std::size_t>(source_desc.Width) * 4u;
-                for (std::uint32_t y = 0; y < source_desc.Height; ++y) {
-                    std::memcpy(bgra.scanLine(static_cast<int>(y)),
-                        source_bytes + static_cast<std::size_t>(y) * mapped.RowPitch, row_bytes);
-                }
-                context->Unmap(staging.Get(), 0);
+                QImage bgra = std::move(readback_frame->image);
 
                 QImage prepared = bgra.convertToFormat(QImage::Format_RGB888)
                     .scaled(input_width, input_height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -617,8 +713,9 @@ void AppController::startLiveProcessing() {
                     const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - report_time).count();
                     const double fps = elapsed_ms > 0
                         ? static_cast<double>(processed) * 1000.0 / static_cast<double>(elapsed_ms) : 0.0;
-                    const QString status = QStringLiteral("Capturando · %1 FPS processados · %2 frames descartados pela fila · %3")
+                    const QString status = QStringLiteral("Capturando · %1 FPS processados · %2 frames descartados na captura · %3 descartados no readback · %4")
                         .arg(fps, 0, 'f', 1).arg(capture.dropped_frames())
+                        .arg(readback.dropped_submissions())
                         .arg(QString::fromStdString(engine.active_backend()));
                     QMetaObject::invokeMethod(this, [this, status]() {
                         capture_status_ = status;
