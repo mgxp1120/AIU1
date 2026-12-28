@@ -17,6 +17,34 @@ HUD_CROP_ANCHORS = (
 )
 HUD_TAG_MARKERS = {"crosshair", "inventory_ui", "small_text", "text", "instrument_panels"}
 
+def weak_hud_regions(record: dict[str, Any]) -> list[tuple[float, float, float, float, int]]:
+    """Return low-confidence layout priors, not claimed ground-truth boxes.
+
+    Explicit user annotations always take precedence. Tag priors only nudge
+    learning toward common UI zones; their grayscale mask keeps the weight
+    below a manually annotated HUD region.
+    """
+    tags = {str(tag).lower() for tag in (record.get("visual_tags") or [])}
+    regions: list[tuple[float, float, float, float, int]] = []
+    if "crosshair" in tags:
+        regions.append((0.44, 0.44, 0.12, 0.12, 128))
+    if "minimap_hud" in tags:
+        # Most minimaps sit in an upper corner; both candidates are weakly
+        # weighted because the catalog has no exact screen coordinates.
+        regions.extend(((0.0, 0.0, 0.24, 0.24, 64), (0.76, 0.0, 0.24, 0.24, 64)))
+    if tags.intersection({"dashboard_hud", "cockpit", "instrument_panels"}):
+        regions.append((0.0, 0.62, 1.0, 0.38, 96))
+    if tags.intersection({"inventory_ui", "small_text"}):
+        regions.append((0.18, 0.14, 0.64, 0.72, 48))
+    if tags.intersection({"hud", "first_person_hud", "quest_hud", "text", "dashboard_hud"}):
+        regions.extend((
+            (0.0, 0.0, 1.0, 0.07, 48),
+            (0.0, 0.93, 1.0, 0.07, 48),
+            (0.0, 0.0, 0.07, 1.0, 48),
+            (0.93, 0.0, 0.07, 1.0, 48),
+        ))
+    return regions
+
 def is_hud_candidate(record: dict[str, Any]) -> bool:
     tags = record.get("visual_tags") or []
     return any(
@@ -141,18 +169,28 @@ class ImageFolderDataset(Dataset):
         )
         crop_box = (left, top, left + self.patch_size, top + self.patch_size)
         hud_mask = Image.new("L", (resized_width, resized_height), 0)
-        if record.get("hud_regions"):
-            scale_x, scale_y = resized_width / original_width, resized_height / original_height
-            draw = ImageDraw.Draw(hud_mask)
-            for region in record["hud_regions"]:
+        scale_x, scale_y = resized_width / original_width, resized_height / original_height
+        draw = ImageDraw.Draw(hud_mask)
+        explicit_regions = record.get("hud_regions") or []
+        if explicit_regions:
+            # Manually drawn boxes are treated as high-confidence labels.
+            for region in explicit_regions:
                 if not isinstance(region, (list, tuple)) or len(region) != 4:
                     raise ValueError(f"Invalid HUD rectangle in manifest record: {path}")
                 x, y, width, height = (float(v) for v in region)
                 if min(x, y, width, height) < 0 or x + width > 1.0001 or y + height > 1.0001:
                     raise ValueError(f"HUD rectangles must be normalized xywh values in [0,1]: {path}")
+                intensity = 255
                 x0, y0 = round(x * original_width * scale_x), round(y * original_height * scale_y)
                 x1, y1 = round((x + width) * original_width * scale_x), round((y + height) * original_height * scale_y)
-                draw.rectangle((x0, y0, x1, y1), fill=255)
+                draw.rectangle((x0, y0, x1, y1), fill=intensity)
+        else:
+            # Weak metadata priors are deliberately dimmer than hand labels;
+            # they guide crops/HUD details without pretending coordinates are known.
+            for x, y, width, height, intensity in weak_hud_regions(record):
+                x0, y0 = round(x * resized_width), round(y * resized_height)
+                x1, y1 = round((x + width) * resized_width), round((y + height) * resized_height)
+                draw.rectangle((x0, y0, x1, y1), fill=intensity)
         image = image.crop(crop_box)
         hud_mask = hud_mask.crop(crop_box)
         if self.augment and random.random() < 0.5:

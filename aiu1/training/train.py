@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 import torch
 from torch.utils.data import DataLoader, WeightedRandomSampler
-from aiu1.data.dataset import ImageFolderDataset
+from aiu1.data.dataset import ImageFolderDataset, is_hud_candidate, weak_hud_regions
 from aiu1.data.degradation import degrade_batch
 from aiu1.models import AIU1Net
 from aiu1.training.losses import AIU1Loss, psnr, ssim_score
@@ -177,6 +177,10 @@ def main() -> None:
             "train_images": len(train_set), "validation_images": len(val_set),
             "train_source_groups": len(group_counts),
             "hud_annotated_train_images": sum(bool(r.get("hud_regions")) for r in train_set.records),
+            "hud_tagged_train_images": sum(is_hud_candidate(r) for r in train_set.records),
+            "hud_weak_prior_train_images": sum(
+                bool(weak_hud_regions(r)) and not bool(r.get("hud_regions")) for r in train_set.records
+            ),
         }
         with metrics_path.open("a", encoding="utf-8") as log:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
