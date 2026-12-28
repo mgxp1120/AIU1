@@ -1,0 +1,238 @@
+"""Train AIU1Net from HR images with online LR synthesis."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import random
+from pathlib import Path
+
+import torch
+from torch.utils.data import DataLoader
+
+from aiu1.data.dataset import ImageFolderDataset
+from aiu1.data.degradation import degrade_batch
+from aiu1.models import AIU1Net
+from aiu1.training.losses import AIU1Loss, psnr, ssim_score
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--output-dir", default="runs/aiu1")
+    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--patch-size", type=int, default=192)
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--no-amp", action="store_true")
+    parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--resume", default=None)
+    parser.add_argument("--seed", type=int, default=2026)
+    return parser.parse_args()
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+class ModelEMA:
+    def __init__(self, model: torch.nn.Module, decay: float = 0.995) -> None:
+        self.model = copy.deepcopy(model).eval()
+        self.decay = decay
+        for parameter in self.model.parameters():
+            parameter.requires_grad_(False)
+
+    @torch.no_grad()
+    def update(self, source: torch.nn.Module) -> None:
+        source_state = source.state_dict()
+        for key, value in self.model.state_dict().items():
+            incoming = source_state[key].detach()
+            if value.is_floating_point():
+                value.mul_(self.decay).add_(incoming, alpha=1.0 - self.decay)
+            else:
+                value.copy_(incoming)
+
+
+def save_checkpoint(
+    path: Path,
+    epoch: int,
+    model: torch.nn.Module,
+    ema: ModelEMA,
+    optimizer: torch.optim.Optimizer,
+    scheduler: torch.optim.lr_scheduler.LRScheduler,
+    best_psnr: float,
+) -> None:
+    torch.save(
+        {
+            "format_version": 1,
+            "architecture": "AIU1Net",
+            "epoch": epoch,
+            "model_state_dict": model.state_dict(),
+            "ema_state_dict": ema.model.state_dict(),
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scheduler_state_dict": scheduler.state_dict(),
+            "best_psnr": best_psnr,
+        },
+        path,
+    )
+
+
+@torch.no_grad()
+def validate(
+    model: torch.nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+) -> dict[str, float] | None:
+    if len(loader.dataset) == 0:
+        return None
+    model.eval()
+    losses: list[float] = []
+    psnrs: list[float] = []
+    ssims: list[float] = []
+    criterion = AIU1Loss().to(device)
+    for step, hr in enumerate(loader):
+        if step >= 20:
+            break
+        hr = hr.to(device, non_blocking=True)
+        lr = degrade_batch(hr)
+        pred = model(lr, tuple(hr.shape[-2:]), "Máxima")
+        losses.append(float(criterion(pred, hr).item()))
+        psnrs.append(psnr(pred, hr))
+        ssims.append(ssim_score(pred, hr))
+    model.train()
+    return {
+        "loss": sum(losses) / len(losses),
+        "psnr": sum(psnrs) / len(psnrs),
+        "ssim": sum(ssims) / len(ssims),
+    }
+
+
+def main() -> None:
+    args = parse_args()
+    if args.epochs < 1 or args.batch_size < 1:
+        raise SystemExit("epochs and batch-size must be positive.")
+    set_seed(args.seed)
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA was requested but is not available.")
+    device = torch.device(
+        "cuda" if args.device == "cuda" or (
+            args.device == "auto" and torch.cuda.is_available()
+        ) else "cpu"
+    )
+    amp_enabled = device.type == "cuda" and not args.no_amp
+
+    train_set = ImageFolderDataset(
+        args.data_dir, patch_size=args.patch_size, split="train", seed=args.seed
+    )
+    val_set = ImageFolderDataset(
+        args.data_dir, patch_size=args.patch_size, split="validation", seed=args.seed
+    )
+    loader_options = {
+        "batch_size": args.batch_size,
+        "num_workers": max(0, args.workers),
+        "pin_memory": device.type == "cuda",
+        "drop_last": len(train_set) >= args.batch_size,
+    }
+    if args.workers > 0:
+        loader_options["persistent_workers"] = True
+        loader_options["prefetch_factor"] = 2
+    train_loader = DataLoader(train_set, shuffle=True, **loader_options)
+    val_loader = DataLoader(
+        val_set, batch_size=args.batch_size, shuffle=False,
+        num_workers=max(0, args.workers), pin_memory=device.type == "cuda"
+    )
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = output_dir / "metrics.jsonl"
+
+    core_model = AIU1Net().to(device)
+    training_model: torch.nn.Module = core_model
+    if args.compile and hasattr(torch, "compile"):
+        try:
+            training_model = torch.compile(core_model)
+        except Exception as exc:
+            print(f"[warning] torch.compile unavailable; eager mode retained: {exc}")
+    optimizer = torch.optim.AdamW(
+        training_model.parameters(), lr=args.learning_rate, weight_decay=1e-4
+    )
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs
+    )
+    ema = ModelEMA(core_model)
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
+    criterion = AIU1Loss().to(device)
+    start_epoch = 0
+    best_psnr = float("-inf")
+
+    if args.resume:
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
+        state = checkpoint.get("model_state_dict")
+        if state is None:
+            raise ValueError("Checkpoint does not contain model_state_dict.")
+        core_model.load_state_dict(state)
+        if "ema_state_dict" in checkpoint:
+            ema.model.load_state_dict(checkpoint["ema_state_dict"])
+        if "optimizer_state_dict" in checkpoint:
+            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        if "scheduler_state_dict" in checkpoint:
+            scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
+        start_epoch = int(checkpoint.get("epoch", -1)) + 1
+        best_psnr = float(checkpoint.get("best_psnr", best_psnr))
+
+    for epoch in range(start_epoch, args.epochs):
+        training_model.train()
+        epoch_losses: list[float] = []
+        for hr in train_loader:
+            hr = hr.to(device, non_blocking=True)
+            lr = degrade_batch(hr)
+            optimizer.zero_grad(set_to_none=True)
+            with torch.autocast(
+                device_type=device.type, dtype=torch.float16, enabled=amp_enabled
+            ):
+                prediction = training_model(lr, tuple(hr.shape[-2:]), "Máxima")
+                loss = criterion(prediction.float(), hr.float())
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(training_model.parameters(), max_norm=1.0)
+            scaler.step(optimizer)
+            scaler.update()
+            ema.update(core_model)
+            epoch_losses.append(float(loss.detach().item()))
+
+        scheduler.step()
+        validation = validate(ema.model, val_loader, device)
+        record = {
+            "epoch": epoch + 1,
+            "train_loss": sum(epoch_losses) / max(1, len(epoch_losses)),
+            "validation": validation,
+            "learning_rate": optimizer.param_groups[0]["lr"],
+            "device": str(device),
+        }
+        with metrics_path.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(json.dumps(record, ensure_ascii=False))
+
+        save_checkpoint(
+            output_dir / "latest.pt", epoch, core_model, ema,
+            optimizer, scheduler, best_psnr
+        )
+        current_psnr = validation["psnr"] if validation else float("-inf")
+        if best_psnr == float("-inf") or current_psnr > best_psnr:
+            best_psnr = current_psnr
+            save_checkpoint(
+                output_dir / "best.pt", epoch, core_model, ema,
+                optimizer, scheduler, best_psnr
+            )
+
+    print(f"Training finished. Checkpoints: {output_dir.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
