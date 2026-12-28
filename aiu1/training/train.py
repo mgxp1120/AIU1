@@ -9,6 +9,7 @@ from pathlib import Path
 
 import torch
 from torch.utils.data import DataLoader, WeightedRandomSampler
+from torch.nn import functional as F
 
 from aiu1.config import POWER_LEVELS
 from aiu1.data.dataset import ImageFolderDataset, is_hud_candidate, weak_hud_regions
@@ -74,12 +75,12 @@ class ModelEMA:
 
 def save_checkpoint(path: Path, epoch: int, model: torch.nn.Module, ema: ModelEMA,
                     optimizer: torch.optim.Optimizer, scheduler: torch.optim.lr_scheduler.LRScheduler,
-                    best_psnr: float) -> None:
+                    best_validation_score: float) -> None:
     torch.save({
         "format_version": 3, "architecture": "AIU1Net", "epoch": epoch,
         "model_state_dict": model.state_dict(), "ema_state_dict": ema.model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(), "scheduler_state_dict": scheduler.state_dict(),
-        "best_psnr": best_psnr,
+        "best_validation_score": best_validation_score,
     }, path)
 
 
@@ -88,40 +89,110 @@ def validate(model: torch.nn.Module, loader: DataLoader, device: torch.device,
              criterion: AIU1Loss, hud_weight: float) -> dict | None:
     if len(loader.dataset) == 0:
         return None
-    model.eval()
+
+    # A checkpoint must work across all three shipped scale factors, not just
+    # the 2x validation path. Keep per-scale diagnostics and score the mean
+    # PSNR gain over the same bicubic baseline for every trainable power.
     values = {
-        power: {"loss": [], "psnr": [], "ssim": []}
-        for power in POWER_LEVELS
+        f"{scale:.6f}": {
+            power: {
+                "loss": [], "psnr": [], "bicubic_psnr": [],
+                "ssim": [], "bicubic_ssim": [],
+            }
+            for power in POWER_LEVELS
+        }
+        for scale in TRAINING_SCALES
     }
+
+    model.eval()
     for step, (hr, hud_mask) in enumerate(loader):
         if step >= 20:
             break
         hr = hr.to(device, non_blocking=True)
         hud_mask = hud_mask.to(device, non_blocking=True)
-        lr = degrade_batch(hr, scale=2.0, randomize=False)
-        for power in POWER_LEVELS:
-            prediction = model(lr, tuple(hr.shape[-2:]), power)
-            values[power]["loss"].append(float(criterion(prediction, hr, hud_mask, hud_weight).item()))
-            values[power]["psnr"].append(psnr(prediction, hr))
-            values[power]["ssim"].append(ssim_score(prediction, hr))
-    model.train()
-    metrics = {
-        power: {name: sum(items) / len(items) for name, items in fields.items()}
-        for power, fields in values.items()
-        if fields["loss"]
-    }
-    # Keep the original top-level fields for checkpoint selection and simple
-    # consumers while preserving metrics for all five user-visible settings.
-    metrics["powers"] = {
-        power: metrics[power] for power in POWER_LEVELS if power in metrics
-    }
-    return {
-        "loss": metrics["Máxima"]["loss"],
-        "psnr": metrics["Máxima"]["psnr"],
-        "ssim": metrics["Máxima"]["ssim"],
-        "powers": metrics["powers"],
+
+        for scale in TRAINING_SCALES:
+            scale_key = f"{scale:.6f}"
+            lr = degrade_batch(hr, scale=scale, randomize=False)
+            baseline = F.interpolate(
+                lr, size=tuple(hr.shape[-2:]), mode="bicubic", align_corners=False
+            ).clamp(0.0, 1.0)
+            baseline_psnr = psnr(baseline, hr)
+            baseline_ssim = ssim_score(baseline, hr)
+
+            for power in POWER_LEVELS:
+                prediction = model(lr, tuple(hr.shape[-2:]), power)
+                current = values[scale_key][power]
+                current["loss"].append(
+                    float(criterion(prediction, hr, hud_mask, hud_weight).item())
+                )
+                current["psnr"].append(psnr(prediction, hr))
+                current["bicubic_psnr"].append(baseline_psnr)
+                current["ssim"].append(ssim_score(prediction, hr))
+                current["bicubic_ssim"].append(baseline_ssim)
+
+    per_scale: dict[str, dict[str, dict[str, float]]] = {}
+    aggregated: dict[str, dict[str, list[float]]] = {
+        power: {
+            key: [] for key in (
+                "loss", "psnr", "bicubic_psnr", "psnr_delta_db",
+                "ssim", "bicubic_ssim", "ssim_delta",
+            )
+        }
+        for power in POWER_LEVELS
     }
 
+    for scale_key, power_values in values.items():
+        scale_metrics: dict[str, dict[str, float]] = {}
+        for power, fields in power_values.items():
+            if not fields["loss"]:
+                continue
+            aiu1_psnr = sum(fields["psnr"]) / len(fields["psnr"])
+            bicubic_psnr = sum(fields["bicubic_psnr"]) / len(fields["bicubic_psnr"])
+            aiu1_ssim = sum(fields["ssim"]) / len(fields["ssim"])
+            bicubic_ssim = sum(fields["bicubic_ssim"]) / len(fields["bicubic_ssim"])
+            metric = {
+                "loss": sum(fields["loss"]) / len(fields["loss"]),
+                "psnr": aiu1_psnr,
+                "bicubic_psnr": bicubic_psnr,
+                "psnr_delta_db": aiu1_psnr - bicubic_psnr,
+                "ssim": aiu1_ssim,
+                "bicubic_ssim": bicubic_ssim,
+                "ssim_delta": aiu1_ssim - bicubic_ssim,
+            }
+            scale_metrics[power] = metric
+            for key, value in metric.items():
+                aggregated[power][key].append(value)
+        per_scale[scale_key] = scale_metrics
+
+    summary = {
+        power: {
+            key: sum(items) / len(items) if items else 0.0
+            for key, items in fields.items()
+        }
+        for power, fields in aggregated.items()
+    }
+    score_values = [
+        per_scale[scale_key][power]["psnr_delta_db"]
+        for scale_key in per_scale
+        for power in TRAINABLE_POWERS
+        if power in per_scale[scale_key]
+    ]
+    if not score_values:
+        model.train()
+        return None
+
+    selection_score = sum(score_values) / len(score_values)
+    model.train()
+    return {
+        "loss": summary["Máxima"]["loss"],
+        "psnr": summary["Máxima"]["psnr"],
+        "ssim": summary["Máxima"]["ssim"],
+        "powers": summary,
+        "scales": per_scale,
+        "selection_score_db": selection_score,
+        "selection_metric": "mean PSNR gain over bicubic across all 3 scales and 4 trainable powers",
+    }
 
 def main() -> None:
     args = parse_args()
@@ -185,7 +256,7 @@ def main() -> None:
     ema = ModelEMA(core_model)
     scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
     criterion = AIU1Loss().to(device)
-    start_epoch, best_psnr = 0, float("-inf")
+    start_epoch, best_validation_score = 0, float("-inf")
 
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
@@ -199,7 +270,7 @@ def main() -> None:
         if "scheduler_state_dict" in checkpoint:
             scheduler.load_state_dict(checkpoint["scheduler_state_dict"])
         start_epoch = int(checkpoint.get("epoch", -1)) + 1
-        best_psnr = float(checkpoint.get("best_psnr", best_psnr))
+        best_validation_score = float(checkpoint.get("best_validation_score", float("-inf")))
 
     for epoch in range(start_epoch, args.epochs):
         training_model.train()
@@ -248,11 +319,17 @@ def main() -> None:
         with metrics_path.open("a", encoding="utf-8") as log:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
         print(json.dumps(record, ensure_ascii=False))
-        save_checkpoint(output_dir / "latest.pt", epoch, core_model, ema, optimizer, scheduler, best_psnr)
-        current_psnr = validation["powers"]["Máxima"]["psnr"] if validation else float("-inf")
-        if best_psnr == float("-inf") or current_psnr > best_psnr:
-            best_psnr = current_psnr
-            save_checkpoint(output_dir / "best.pt", epoch, core_model, ema, optimizer, scheduler, best_psnr)
+        current_score = validation["selection_score_db"] if validation else float("-inf")
+        if current_score > best_validation_score:
+            best_validation_score = current_score
+            save_checkpoint(
+                output_dir / "best.pt", epoch, core_model, ema,
+                optimizer, scheduler, best_validation_score,
+            )
+        save_checkpoint(
+            output_dir / "latest.pt", epoch, core_model, ema,
+            optimizer, scheduler, best_validation_score,
+        )
 
     print(f"Training finished. Checkpoints: {output_dir.resolve()}")
 
