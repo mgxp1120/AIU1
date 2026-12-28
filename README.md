@@ -61,3 +61,22 @@ A camada de captura usa Windows.Graphics.Capture e mantém a textura D3D11 sem f
 - Testes visuais com artefatos e comparação A/B contra bicúbico/FSR.
 
 A CI compila a prévia da interface e valida o ONNX Runtime em runner Windows. Isso não comprova FPS nem compatibilidade de DirectML na RX 560. A PR permanece draft até a validação do produto.
+
+
+## Dados externos de super-resolução (opcional)
+
+Para ampliar a variedade de imagens HR sem colocar datasets grandes no Git, baixe o DIV2K diretamente do host oficial ETH Zurich:
+
+```powershell
+python tools/download_div2k.py --split train
+```
+
+O download de treino contém centenas de imagens HR e exige bastante espaço e banda. Para adicionar as imagens ao manifesto AIU1:
+
+```powershell
+python tools/prepare_training_data.py --assets-root "Imagens e modelos pra IA" --catalog assets/catalog.json --extra-images-root external/DIV2K/DIV2K_train_HR --output datasets/aiu1
+```
+
+Pode repetir `--extra-images-root` para incluir outras pastas de imagens. Cada imagem externa recebe um grupo de origem independente, evitando que crops da mesma imagem apareçam simultaneamente no treino e na validação. As entradas são convertidas em RGB e degradadas sinteticamente durante o treino; não são pares reais LR/HR de uma captura de jogo.
+
+**Licença e uso:** o DIV2K é distribuído para fins de pesquisa acadêmica; confira os termos do dataset antes de redistribuir imagens ou usar os dados em produto comercial. O AIU1 baixa os arquivos apenas localmente e não os inclui no repositório. Fonte: ETH Zurich, https://data.vision.ee.ethz.ch/cvl/DIV2K/.
