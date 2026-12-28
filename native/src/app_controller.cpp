@@ -2,6 +2,7 @@
 #include "aiu1/config.hpp"
 #include "aiu1/gpu_device.hpp"
 #include "aiu1/graphics_capture_source.hpp"
+#include "aiu1/overlay_presenter.hpp"
 #include "aiu1/tensor_contract.hpp"
 #include "aiu1/window_catalog.hpp"
 #include <QDesktopServices>
@@ -468,6 +469,7 @@ void AppController::startLiveProcessing() {
                 throw std::runtime_error("A saída do modelo não é 1920×1080 RGB.");
 
             GraphicsCaptureSource capture;
+            OverlayPresenter overlay;
             capture.start(target, static_cast<std::uint32_t>(dxgi_adapter));
             Microsoft::WRL::ComPtr<ID3D11Device> device;
             Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
@@ -569,43 +571,46 @@ void AppController::startLiveProcessing() {
 
                 const auto now = std::chrono::steady_clock::now();
                 ++processed;
-                if (now - publish_time >= std::chrono::milliseconds(125)) {
+                if (now - publish_time >= std::chrono::milliseconds(16)) {
                     constexpr int out_width = 1920;
                     constexpr int out_height = 1080;
                     constexpr std::size_t output_plane = static_cast<std::size_t>(out_width) * out_height;
-                    QImage rendered(out_width, out_height, QImage::Format_RGB888);
+                    QImage rendered(out_width, out_height, QImage::Format_ARGB32_Premultiplied);
                     if (rendered.isNull()) throw std::runtime_error("Falha ao alocar a saída reconstruída.");
-                    const auto to_byte = [](float value) -> uchar {
-                        if (!std::isfinite(value)) value = 0.0f;
-                        return static_cast<uchar>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
-                    };
                     for (int y = 0; y < out_height; ++y) {
-                        auto* row = rendered.scanLine(y);
+                        auto* row = reinterpret_cast<QRgb*>(rendered.scanLine(y));
                         for (int x = 0; x < out_width; ++x) {
                             const std::size_t pixel = static_cast<std::size_t>(y) * out_width + x;
-                            const std::size_t offset = static_cast<std::size_t>(x) * 3u;
-                            row[offset] = to_byte(output.values[pixel]);
-                            row[offset + 1u] = to_byte(output.values[output_plane + pixel]);
-                            row[offset + 2u] = to_byte(output.values[output_plane * 2u + pixel]);
+                            const auto to_byte = [](float value) -> int {
+                                if (!std::isfinite(value)) value = 0.0f;
+                                return static_cast<int>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+                            };
+                            row[x] = qRgba(to_byte(output.values[pixel]),
+                                to_byte(output.values[output_plane + pixel]),
+                                to_byte(output.values[output_plane * 2u + pixel]), 255);
                         }
                     }
-                    const QString output_path = QDir(live_dir).filePath(
-                        QStringLiteral("frame_%1.jpg").arg(++published, 8, 10, QLatin1Char('0')));
-                    if (!rendered.save(output_path, "JPG", 88))
-                        throw std::runtime_error("Falha ao publicar a imagem reconstruída.");
-                    auto old_files = QDir(live_dir).entryInfoList(
-                        {QStringLiteral("frame_*.jpg")}, QDir::Files, QDir::Time | QDir::Reversed);
-                    while (old_files.size() > 12) QFile::remove(old_files.takeFirst().absoluteFilePath());
-                    const QString image_url = QUrl::fromLocalFile(output_path).toString();
-                    const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · saída 1920×1080")
-                        .arg(processed).arg(QString::fromStdString(engine.active_backend()))
-                        .arg(inference_ms, 0, 'f', 1);
-                    QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
-                        preview_image_url_ = image_url;
-                        preview_status_ = frame_status;
-                        emit previewChanged();
-                    }, Qt::QueuedConnection);
-                    publish_time = now;
+                    overlay.present(target, rendered);
+                    if (now - publish_time >= std::chrono::milliseconds(500)) {
+                        const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+                        if (!cache_root.isEmpty()) {
+                            const QString live_dir = QDir(cache_root).filePath(QStringLiteral("live"));
+                            if (QDir().mkpath(live_dir)) {
+                                const QString output_path = QDir(live_dir).filePath(QStringLiteral("latest.jpg"));
+                                rendered.save(output_path, "JPG", 82);
+                                const QString image_url = QUrl::fromLocalFile(output_path).toString();
+                                const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · overlay 1920×1080")
+                                    .arg(processed).arg(QString::fromStdString(engine.active_backend()))
+                                    .arg(inference_ms, 0, 'f', 1);
+                                QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
+                                    preview_image_url_ = image_url;
+                                    preview_status_ = frame_status;
+                                    emit previewChanged();
+                                }, Qt::QueuedConnection);
+                            }
+                        }
+                        publish_time = now;
+                    }
                 }
 
                 if (now - report_time >= std::chrono::seconds(1)) {
@@ -623,8 +628,9 @@ void AppController::startLiveProcessing() {
                     report_time = now;
                 }
             }
+            overlay.hide();
             capture.stop();
-            final_status = QStringLiteral("Processamento ao vivo interrompido.");
+            final_status = QStringLiteral("Overlay e processamento ao vivo interrompidos.");
         } catch (const std::exception& error) {
             final_status = QStringLiteral("Falha no processamento ao vivo: %1").arg(QString::fromUtf8(error.what()));
         } catch (...) {

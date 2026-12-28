@@ -97,7 +97,9 @@ if(AIU1_BUILD_GUI)
     qt_add_executable(aiu1_app WIN32
         src/qt_main.cpp
         src/app_controller.cpp
+        src/overlay_presenter.cpp
         include/aiu1/app_controller.hpp
+        include/aiu1/overlay_presenter.hpp
     )
     qt_add_qml_module(aiu1_app
         URI AIU1

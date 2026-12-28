@@ -63,3 +63,10 @@ O funcionamento de Windows.Graphics.Capture depende do sistema e do tipo de jane
 A aplicação agora possui um fluxo contínuo de captura da janela selecionada, readback D3D11 para memória da CPU, redimensionamento RGB, inferência ONNX e publicação periódica do resultado na área de prévia da interface. A fila permanece limitada e o consumidor usa o frame mais recente para evitar acumular latência. A saída é validada como 1920×1080. O painel informa backend, taxa aproximada de frames processados e descartes da fila.
 
 **Limites deste marco:** o fluxo faz readback e conversão na CPU, grava JPEGs para atualizar a prévia Qt e não apresenta o resultado por cima do jogo nem substitui a imagem exibida no monitor. Portanto ainda não é um overlay/upscaler transparente para jogar. Não é GPU-resident/zero-copy, não tem reconstrução temporal e não possui benchmark físico na RX 560. DirectML pode cair para CPU conforme a disponibilidade do driver/adaptador.
+
+
+## Overlay experimental
+
+O processamento ao vivo agora apresenta o frame reconstruído em uma janela Win32 topmost, sem ativação e configurada para permitir passagem de cliques, posicionada sobre a área cliente da janela capturada. A imagem de prévia do painel é atualizada separadamente em intervalos mais longos; a apresentação do overlay não depende mais de salvar e reler JPEG a cada frame.
+
+O overlay usa uma janela layered e cópia de pixels para o DIB/UpdateLayeredWindow. Isso é um primeiro caminho funcional de apresentação, **não** uma implementação de baixa latência: o custo de cópia/composição pode ser alto e ainda não há sincronização com o compositor ou VRR. Jogos em fullscreen exclusivo, anti-cheat, HDR e algumas configurações multi-monitor podem impedir ou degradar a captura/overlay. Feche o overlay pelo botão Parar antes de mudar a janela alvo.
