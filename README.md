@@ -47,7 +47,7 @@ A RX 560 não é CUDA. O treino atual usa CPU; o backend DirectML é usado no ca
 
 ## Interface e núcleo Windows
 
-A prévia Qt 6/QML mostra as três resoluções, cinco níveis, janelas candidatas, adaptadores DXGI, status do ONNX Runtime e permite validar um modelo com uma inferência sintética. O botão de processamento contínuo permanece desativado até a saída final estar ligada.
+A interface Qt 6/QML mostra as três resoluções, cinco níveis, janelas candidatas, adaptadores DXGI, status do ONNX Runtime e valida o modelo com inferência sintética. O modo ao vivo conecta Windows Graphics Capture, fila de readback D3D11, pré-processamento CPU, inferência ONNX e saída experimental em overlay Win32.
 
 A captura usa Windows.Graphics.Capture e mantém a textura D3D11 fora do callback. A fila circular de staging tenta recolher apenas frames cuja cópia GPU→CPU terminou, descartando frames antigos quando há atraso. O caminho ao vivo converte a imagem para tensor na CPU, executa ONNX Runtime e apresenta o resultado numa janela layered Win32 sobre a área cliente do jogo. O overlay é experimental: usa DIB/GDI + UpdateLayeredWindow, não composição D3D11.
 
