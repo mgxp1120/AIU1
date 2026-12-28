@@ -1,0 +1,57 @@
+name: AIU1 trained ONNX runtime validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_run_id:
+        description: GitHub Actions run ID containing aiu1-trained-experimental-model
+        required: true
+        default: "52250025808"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  validate-trained-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout AIU1 source
+        uses: actions/checkout@v4
+        with:
+          ref: aiu1/part-1-foundation
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-train.txt
+
+      - name: Install PyTorch and ONNX Runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-train.txt "onnxruntime>=1.20,<2"
+
+      - name: Download completed training artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: aiu1-trained-experimental-model
+          run-id: ${{ inputs.training_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+
+      - name: Run all 15 ONNX models and compare with PyTorch
+        run: |
+          python tools/validate_onnx_models.py \
+            --artifact-root artifact \
+            --report validation/onnx-runtime-validation.json
+
+      - name: Upload runtime validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aiu1-onnx-runtime-validation
+          path: validation/onnx-runtime-validation.json
+          if-no-files-found: error
+          retention-days: 30
