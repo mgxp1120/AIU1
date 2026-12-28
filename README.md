@@ -12,6 +12,7 @@ AIU1 é um projeto em desenvolvimento para reconstrução espacial de imagens de
 - Amostragem por grupo de origem, crops orientados por tags de HUD e máscaras fracas de regiões prováveis. Anotações manuais continuam tendo prioridade e peso maior.
 - Exportação de 15 grafos ONNX (3 perfis × 5 potências), C++20/Windows Graphics Capture e runtime ONNX Runtime/DirectML opcional.
 - Prévia de interface Qt 6/QML com configuração de perfis, diagnóstico de GPU/janelas, seleção de ONNX e validação por inferência de teste.
+- Reconstrução temporal experimental integrada ao loop ao vivo: estimativa de movimento por blocos em luminância reduzida, reprojeção do frame anterior, confiança por erro de correspondência e corte de cena para descartar histórico incompatível.
 
 ## Treinamento experimental
 
