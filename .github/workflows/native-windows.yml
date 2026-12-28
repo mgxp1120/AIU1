@@ -22,7 +22,7 @@ concurrency:
 jobs:
   windows-msvc:
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - name: Checkout native source only
         uses: actions/checkout@v4
