@@ -36,4 +36,4 @@ ACTIVE_BLOCKS: dict[str, int] = {
 }
 
 if len(RESOLUTION_MODES) != 4 or len(POWER_LEVELS) != 5:
-    raise RuntimeError("AIU1 requires exactly three resolution modes and five AI power levels.")
+    raise RuntimeError("AIU1 requires exactly four resolution modes and five AI power levels.")
