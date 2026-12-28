@@ -1,0 +1,24 @@
+name: AIU1 native Windows core
+
+on:
+  push:
+    branches: ["main", "aiu1/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  windows-msvc:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure CMake with MSVC
+        run: cmake -S native -B build/native -A x64
+      - name: Build native core and diagnostics
+        run: cmake --build build/native --config Release --parallel
+      - name: Run native unit tests
+        run: ctest --test-dir build/native -C Release --output-on-failure
+      - name: Run hardware diagnostics
+        run: .\build\native\Release\aiu1_diagnostics.exe
