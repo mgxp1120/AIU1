@@ -9,6 +9,8 @@ struct TemporalStats {
     bool history_used{false};
     bool scene_cut{false};
     double mean_motion_error{0.0};
+    double mean_motion_x_pixels{0.0};
+    double mean_motion_y_pixels{0.0};
     double mean_confidence{0.0};
 };
 
