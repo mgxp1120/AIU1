@@ -11,6 +11,7 @@ enum class ResolutionMode : std::uint8_t {
     Quality = 0,
     Balanced = 1,
     Performance = 2,
+    UltraPerformance = 3,
 };
 
 struct ResolutionProfile final {
@@ -22,10 +23,11 @@ struct ResolutionProfile final {
     std::uint32_t output_height;
 };
 
-inline constexpr std::array<ResolutionProfile, 3> kResolutionProfiles{{
+inline constexpr std::array<ResolutionProfile, 4> kResolutionProfiles{{
     {ResolutionMode::Quality, L"Qualidade", 1280, 720, 1920, 1080},
     {ResolutionMode::Balanced, L"Equilibrado", 960, 540, 1920, 1080},
     {ResolutionMode::Performance, L"Desempenho", 854, 480, 1920, 1080},
+    {ResolutionMode::UltraPerformance, L"Ultra-desempenho", 640, 360, 1920, 1080},
 }};
 
 enum class AiPower : std::uint8_t {
@@ -51,7 +53,7 @@ inline constexpr std::array<PowerProfile, 5> kPowerProfiles{{
     {AiPower::Maximum, L"Máxima", 6, true},
 }};
 
-static_assert(kResolutionProfiles.size() == 3);
+static_assert(kResolutionProfiles.size() == 4);
 static_assert(kPowerProfiles.size() == 5);
 
 [[nodiscard]] constexpr const ResolutionProfile& resolution_profile(
