@@ -121,7 +121,7 @@ class AIU1Net(nn.Module):
             return base
 
         scale = max(output_size[0] / x.shape[-2], output_size[1] / x.shape[-1])
-        # All three fixed profiles use 2x or 3x heads. 854x480 -> 1080p is
+        # All four fixed profiles use 2x or 3x heads. 854x480 -> 1080p is
         # 2.25x, so the 3x branch is intentionally used and then low-pass
         # reduced to 1080p. Training samples the matching 1920/854 scale.
         factor = 2 if scale <= 2.0 else 3
