@@ -25,7 +25,9 @@ int main() {
     static_assert(kPowerProfiles.size() == 5);
     assert(resolution_profile(ResolutionMode::Quality).input_width == 1280);
     assert(resolution_profile(ResolutionMode::Balanced).input_height == 540);
-    assert(resolution_profile(ResolutionMode::Performance).input_width == 854);\n    assert(resolution_profile(ResolutionMode::UltraPerformance).input_width == 640);\n    assert(resolution_profile(ResolutionMode::UltraPerformance).input_height == 360);
+    assert(resolution_profile(ResolutionMode::Performance).input_width == 854);
+    assert(resolution_profile(ResolutionMode::UltraPerformance).input_width == 640);
+    assert(resolution_profile(ResolutionMode::UltraPerformance).input_height == 360);
     assert(power_profile(AiPower::Maximum).use_max_refinement);
     assert(power_profile(AiPower::Light).active_blocks == 2);
     const std::vector<std::int64_t> fixed{1, 3, 720, 1280};
