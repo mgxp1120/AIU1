@@ -615,7 +615,7 @@ void AppController::startLiveProcessing() {
             std::uint64_t processed = 0;
             std::uint64_t last_sequence = 0;
             auto report_time = std::chrono::steady_clock::now();
-            auto publish_time = report_time;
+            auto last_preview_time = report_time;
             const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
             if (cache_root.isEmpty()) throw std::runtime_error("Pasta de cache indisponível.");
             const QString live_dir = QDir(cache_root).filePath(QStringLiteral("live"));
@@ -666,12 +666,17 @@ void AppController::startLiveProcessing() {
 
                 const auto now = std::chrono::steady_clock::now();
                 ++processed;
-                if (now - publish_time >= std::chrono::milliseconds(16)) {
-                    constexpr int out_width = 1920;
-                    constexpr int out_height = 1080;
-                    constexpr std::size_t output_plane = static_cast<std::size_t>(out_width) * out_height;
+                constexpr int out_width = 1920;
+                constexpr int out_height = 1080;
+                constexpr std::size_t output_plane = static_cast<std::size_t>(out_width) * out_height;
+
+                // The overlay consumes the model's NCHW tensor directly. Build
+                // a QImage only for the slow diagnostic preview, not per frame.
+                overlay.present(target, output.values.data(), out_width, out_height);
+
+                if (now - last_preview_time >= std::chrono::milliseconds(500)) {
                     QImage rendered(out_width, out_height, QImage::Format_ARGB32_Premultiplied);
-                    if (rendered.isNull()) throw std::runtime_error("Falha ao alocar a saída reconstruída.");
+                    if (rendered.isNull()) throw std::runtime_error("Falha ao alocar a prévia reconstruída.");
                     for (int y = 0; y < out_height; ++y) {
                         auto* row = reinterpret_cast<QRgb*>(rendered.scanLine(y));
                         for (int x = 0; x < out_width; ++x) {
@@ -685,27 +690,24 @@ void AppController::startLiveProcessing() {
                                 to_byte(output.values[output_plane * 2u + pixel]), 255);
                         }
                     }
-                    overlay.present(target, rendered);
-                    if (now - publish_time >= std::chrono::milliseconds(500)) {
-                        const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-                        if (!cache_root.isEmpty()) {
-                            const QString live_dir = QDir(cache_root).filePath(QStringLiteral("live"));
-                            if (QDir().mkpath(live_dir)) {
-                                const QString output_path = QDir(live_dir).filePath(QStringLiteral("latest.jpg"));
-                                rendered.save(output_path, "JPG", 82);
-                                const QString image_url = QUrl::fromLocalFile(output_path).toString();
-                                const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · overlay 1920×1080")
-                                    .arg(processed).arg(QString::fromStdString(engine.active_backend()))
-                                    .arg(inference_ms, 0, 'f', 1);
-                                QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
-                                    preview_image_url_ = image_url;
-                                    preview_status_ = frame_status;
-                                    emit previewChanged();
-                                }, Qt::QueuedConnection);
-                            }
+                    const QString preview_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+                    if (!preview_root.isEmpty()) {
+                        const QString preview_dir = QDir(preview_root).filePath(QStringLiteral("live"));
+                        if (QDir().mkpath(preview_dir)) {
+                            const QString output_path = QDir(preview_dir).filePath(QStringLiteral("latest.jpg"));
+                            rendered.save(output_path, "JPG", 82);
+                            const QString image_url = QUrl::fromLocalFile(output_path).toString();
+                            const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · overlay 1920×1080")
+                                .arg(processed).arg(QString::fromStdString(engine.active_backend()))
+                                .arg(inference_ms, 0, 'f', 1);
+                            QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
+                                preview_image_url_ = image_url;
+                                preview_status_ = frame_status;
+                                emit previewChanged();
+                            }, Qt::QueuedConnection);
                         }
-                        publish_time = now;
                     }
+                    last_preview_time = now;
                 }
 
                 if (now - report_time >= std::chrono::seconds(1)) {
