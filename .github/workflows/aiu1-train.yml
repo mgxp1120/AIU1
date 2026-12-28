@@ -61,6 +61,7 @@ jobs:
             --workers 2 \
             --device cpu \
             --hud-weight 4 \
+            --validation-fraction 0.2 \
             --seed 2026
 
       - name: Compare against bicubic on held-out source groups
@@ -68,7 +69,8 @@ jobs:
           python tools/evaluate_checkpoint.py \
             --checkpoint runs/aiu1/best.pt \
             --data-dir datasets/aiu1 \
-            --output runs/aiu1/evaluation.json
+            --output runs/aiu1/evaluation.json \
+            --validation-fraction 0.2
 
       - name: Export all 3 x 5 fixed ONNX models
         run: |

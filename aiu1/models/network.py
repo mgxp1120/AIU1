@@ -1,8 +1,4 @@
-"""AIU1's trainable spatial SR network with a low-resolution reconstruction head.
-
-The learned feature path stays at the input resolution. Only the three-channel
-residual is resized to the output, keeping expensive convolutions off 1080p.
-"""
+"""AIU1 spatial SR model with a bicubic-preserving residual initialization."""
 from __future__ import annotations
 import torch
 from torch import Tensor, nn
@@ -31,7 +27,6 @@ class SpatialAttention(nn.Module):
         return x * self.gate(torch.cat((mean, maximum), dim=1))
 
 class EfficientResidualBlock(nn.Module):
-    """Depthwise-separable residual block with channel and spatial attention."""
     def __init__(self, channels: int) -> None:
         super().__init__()
         expanded = channels * 2
@@ -50,7 +45,7 @@ class EfficientResidualBlock(nn.Module):
         return x + self.residual_scale * y
 
 class AIU1Net(nn.Module):
-    """Compact residual SR model with arbitrary output sizes."""
+    """Learned residual over bicubic, with no random untrained image corruption."""
     def __init__(self, channels: int = 24, blocks: int = 6) -> None:
         super().__init__()
         if channels < 8 or blocks < 6:
@@ -58,7 +53,6 @@ class AIU1Net(nn.Module):
         self.stem = nn.Conv2d(3, channels, kernel_size=3, padding=1)
         self.blocks = nn.ModuleList(EfficientResidualBlock(channels) for _ in range(blocks))
         self.body_tail = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
-        # These heads intentionally run at source resolution, not 1080p.
         self.reconstruction = nn.Sequential(
             nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
             nn.GELU(),
@@ -71,6 +65,12 @@ class AIU1Net(nn.Module):
             nn.GELU(),
             nn.Conv2d(channels, 3, kernel_size=1),
         )
+        # Crucial stability property: before learning, every power level is
+        # exactly bicubic. The network must earn every deviation from baseline.
+        nn.init.zeros_(self.reconstruction[-1].weight)
+        nn.init.zeros_(self.reconstruction[-1].bias)
+        nn.init.zeros_(self.max_refine[-1].weight)
+        nn.init.zeros_(self.max_refine[-1].bias)
 
     def forward(self, x: Tensor, output_size: tuple[int, int], power: str = "Máxima") -> Tensor:
         if power not in POWER_LEVELS:
@@ -82,7 +82,6 @@ class AIU1Net(nn.Module):
         base = F.interpolate(x, size=output_size, mode="bicubic", align_corners=False).clamp(0.0, 1.0)
         if power == "Desativada":
             return base
-
         features = self.stem(x)
         for block in self.blocks[:ACTIVE_BLOCKS[power]]:
             features = block(features)

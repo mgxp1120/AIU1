@@ -24,6 +24,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--hud-weight", type=float, default=4.0)
+    parser.add_argument("--validation-fraction", type=float, default=0.2)
     parser.add_argument("--no-amp", action="store_true")
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--resume", default=None)
@@ -88,6 +89,8 @@ def main() -> None:
         raise SystemExit("epochs and batch-size must be positive.")
     if args.hud_weight < 1.0:
         raise SystemExit("hud-weight must be >= 1.0.")
+    if not 0.0 < args.validation_fraction < 0.5:
+        raise SystemExit("validation-fraction must be > 0 and < 0.5.")
     set_seed(args.seed)
     if args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA was requested but is not available.")
@@ -95,8 +98,10 @@ def main() -> None:
         args.device == "auto" and torch.cuda.is_available()) else "cpu")
     amp_enabled = device.type == "cuda" and not args.no_amp
     train_set = ImageFolderDataset(args.data_dir, patch_size=args.patch_size, split="train",
+                                   validation_fraction=args.validation_fraction,
                                    seed=args.seed, return_metadata=True)
     val_set = ImageFolderDataset(args.data_dir, patch_size=args.patch_size, split="validation",
+                                 validation_fraction=args.validation_fraction,
                                  seed=args.seed, return_metadata=True, augment=False)
 
     # Equalize total sampling weight per original source group. This prevents

@@ -24,6 +24,7 @@ def main() -> None:
     parser.add_argument("--output", default="evaluation.json")
     parser.add_argument("--max-batches", type=int, default=32)
     parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--validation-fraction", type=float, default=0.2)
     args = parser.parse_args()
     if args.max_batches < 1 or args.batch_size < 1:
         raise SystemExit("max-batches and batch-size must be positive.")
@@ -31,7 +32,8 @@ def main() -> None:
     model = load_model(args.checkpoint, torch.device("cpu"))
     dataset = ImageFolderDataset(
         args.data_dir, patch_size=128, split="validation",
-        seed=2026, augment=False, return_metadata=False,
+        seed=2026, validation_fraction=args.validation_fraction,
+        augment=False, return_metadata=False,
     )
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=0)
     report = {
