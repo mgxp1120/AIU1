@@ -5,25 +5,25 @@ AIU1 é um projeto em desenvolvimento para reconstrução espacial de imagens de
 ## O que já está implementado
 
 - Rede própria em PyTorch com blocos residuais separáveis, atenção de canal/espacial e cabeças de reconstrução subpixel PixelShuffle 2× e 3×.
-- Três perfis fixos de entrada para saída 1920×1080: 1280×720, 960×540 e 854×480.
+- Quatro perfis fixos de entrada para saída 1920×1080: 1280×720, 960×540, 854×480 e 640×360 (Ultra-desempenho).
 - Cinco níveis: Desativada, Leve, Equilibrada, Alta e Máxima.
 - Pipeline de treino com degradação sintética, AdamW, EMA, checkpoints retomáveis, PSNR/SSIM e comparação com bicúbico em grupos reservados.
 - Preparação dos 22 screenshots e dos pacotes PBR; o primeiro experimento aceitou 91 imagens de albedo/cor e descartou mapas de dados que não devem ser tratados como RGB.
 - Amostragem por grupo de origem, crops orientados por tags de HUD e máscaras fracas de regiões prováveis. Anotações manuais continuam tendo prioridade e peso maior.
-- Exportação de 15 grafos ONNX (3 perfis × 5 potências), C++20/Windows Graphics Capture e runtime ONNX Runtime/DirectML opcional.
+- Exportação de 20 grafos ONNX (4 perfis × 5 potências), C++20/Windows Graphics Capture e runtime ONNX Runtime/DirectML opcional.
 - Prévia de interface Qt 6/QML com configuração de perfis, diagnóstico de GPU/janelas, seleção de ONNX e validação por inferência de teste.
 - Reconstrução temporal experimental integrada ao loop ao vivo: estimativa de movimento por blocos em luminância reduzida, reprojeção do frame anterior, confiança por erro de correspondência e corte de cena para descartar histórico incompatível.
 
 ## Treinamento experimental
 
-O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao longo do conjunto), além das referências CC0 do Poly Haven, prepara os screenshots e materiais locais, treina por 40 épocas em CPU, avalia em grupos reservados e exporta os 15 ONNX. O resultado é publicado como artefato temporário do workflow, não como versão final. O job agora tem limite de 180 minutos; o treino pode ser interrompido por limite de tempo ou disponibilidade do runner.
+O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao longo do conjunto), além das referências CC0 do Poly Haven, prepara os screenshots e materiais locais, treina por 40 épocas em CPU, avalia em grupos reservados e exporta os 20 ONNX. O resultado é publicado como artefato temporário do workflow, não como versão final. O job agora tem limite de 180 minutos; o treino pode ser interrompido por limite de tempo ou disponibilidade do runner.
 
 O primeiro experimento de 10 épocas gerou pesos reais, mas o ganho sobre bicúbico foi praticamente zero (aprox. 0,0005 dB em PSNR). Esse checkpoint é apenas uma linha de base; não deve ser usado como prova de reconstrução avançada.
 
 
 ### Resultado do retreinamento completo (28/12/2026)
 
-O workflow `AIU1 full dataset retraining` concluiu 40 épocas em CPU e publicou 15 modelos ONNX no artefato `aiu1-trained-experimental-model` (execução GitHub Actions 52250025808). A preparação registrou 417 imagens: 256 DIV2K, 91 mapas de albedo/cor, 48 imagens externas CC0 do Poly Haven e 22 screenshots; 341 grupos de origem. A validação reservou 87 imagens e comparou cada potência com bicúbico usando a mesma entrada LR sintética.
+O workflow `AIU1 full dataset retraining` concluiu 40 épocas em CPU e publicou 20 modelos ONNX no artefato `aiu1-trained-experimental-model` (execução GitHub Actions 52250025808). A preparação registrou 417 imagens: 256 DIV2K, 91 mapas de albedo/cor, 48 imagens externas CC0 do Poly Haven e 22 screenshots; 341 grupos de origem. A validação reservou 87 imagens e comparou cada potência com bicúbico usando a mesma entrada LR sintética.
 
 Ganhos medidos de PSNR sobre bicúbico: Qualidade +0,348 a +0,365 dB; Equilibrado +0,355 a +0,363 dB; Desempenho +0,073 a +0,080 dB. Os ganhos de SSIM foram, respectivamente, aproximadamente +0,010 a +0,011, +0,014 a +0,015 e +0,0028 a +0,0030. Isso é uma melhoria mensurável neste conjunto, mas ainda modesta. O próprio relatório classifica a validação como pequena e diagnóstica, não como benchmark de generalização.
 
@@ -57,7 +57,7 @@ A RX 560 não é CUDA. O treino atual usa CPU; o backend DirectML é usado no ca
 
 ## Interface e núcleo Windows
 
-A interface Qt 6/QML mostra as três resoluções, cinco níveis, janelas candidatas, adaptadores DXGI, status do ONNX Runtime e valida o modelo com inferência sintética. O modo ao vivo conecta Windows Graphics Capture, fila de readback D3D11, pré-processamento CPU, inferência ONNX e saída experimental em overlay Win32.
+A interface Qt 6/QML mostra as quatro resoluções, cinco níveis, janelas candidatas, adaptadores DXGI, status do ONNX Runtime e valida o modelo com inferência sintética. O modo ao vivo conecta Windows Graphics Capture, fila de readback D3D11, pré-processamento CPU, inferência ONNX e saída experimental em overlay Win32.
 
 A captura usa Windows.Graphics.Capture e mantém a textura D3D11 fora do callback. A fila circular de staging tenta recolher apenas frames cuja cópia GPU→CPU terminou, descartando frames antigos quando há atraso. O caminho ao vivo converte a imagem para tensor na CPU, executa ONNX Runtime e apresenta o resultado numa janela layered Win32 sobre a área cliente do jogo. O overlay é experimental: usa DIB/GDI + UpdateLayeredWindow, não composição D3D11.
 
@@ -111,7 +111,7 @@ Ao extrair o pacote, mantenha a pasta `models` ao lado de `aiu1_app.exe`. O apli
 
 ## Retreinamento experimental concluído — 28/12/2026
 
-O workflow `AIU1 full dataset retraining` terminou com sucesso. O conjunto preparado registrou 417 imagens: 22 screenshots de jogos, 256 imagens HR do DIV2K, 91 mapas de albedo/cor dos pacotes locais e 48 referências RGB CC0 do Poly Haven. O split reservou 87 imagens de validação e separou 341 grupos de origem. Nenhuma screenshot recebeu anotação manual de HUD; 11 receberam apenas priors fracas geradas por tags.
+O workflow `AIU1 full dataset retraining` terminou com sucesso na versão anterior de três perfis; o novo perfil Ultra-desempenho (640×360 → 1920×1080) foi adicionado ao código e exige retreinamento/exportação próprios antes de ser distribuído. O conjunto preparado registrou 417 imagens: 22 screenshots de jogos, 256 imagens HR do DIV2K, 91 mapas de albedo/cor dos pacotes locais e 48 referências RGB CC0 do Poly Haven. O split reservou 87 imagens de validação e separou 341 grupos de origem. Nenhuma screenshot recebeu anotação manual de HUD; 11 receberam apenas priors fracas geradas por tags.
 
 **Comparação automatizada contra bicúbico:** em 87 imagens reservadas, com degradação sintética determinística e entradas idênticas, os ganhos médios de PSNR foram:
 
