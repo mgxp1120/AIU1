@@ -53,9 +53,8 @@ def extract(zip_path: Path, destination: Path) -> int:
     destination.mkdir(parents=True, exist_ok=True)
     count = 0
     with zipfile.ZipFile(zip_path) as archive:
-        bad = archive.testzip()
-        if bad:
-            raise IOError(f"Corrupt ZIP member: {bad}")
+        # Reading each member to EOF verifies its CRC; avoid testzip(), which
+        # would decompress the entire multi-gigabyte archive twice.
         for info in archive.infolist():
             if info.is_dir() or not safe_member(info.filename):
                 continue
@@ -83,10 +82,23 @@ def main() -> None:
         archive_name, folder_name = SPLITS[split]
         archive_path = args.output / "archives" / archive_name
         image_dir = args.output / folder_name
-        if not image_dir.is_dir() or not any(image_dir.glob("*")):
+        marker = image_dir / ".aiu1-complete"
+        if not marker.is_file():
             if not archive_path.is_file():
                 download(BASE_URL + archive_name, archive_path)
-            count = extract(archive_path, image_dir)
+            partial_dir = image_dir.with_name(image_dir.name + ".partial")
+            if partial_dir.exists():
+                shutil.rmtree(partial_dir)
+            count = extract(archive_path, partial_dir)
+            if count == 0:
+                shutil.rmtree(partial_dir, ignore_errors=True)
+                raise RuntimeError(f"No supported images extracted from {archive_name}")
+            (partial_dir / ".aiu1-complete").write_text(
+                f"{split}: {count} images\\n", encoding="utf-8"
+            )
+            if image_dir.exists():
+                shutil.rmtree(image_dir)
+            partial_dir.replace(image_dir)
             print(f"Extracted {count} {split} images to {image_dir}")
         else:
             print(f"{split} already present: {image_dir}")
