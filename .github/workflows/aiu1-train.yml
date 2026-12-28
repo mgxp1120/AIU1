@@ -1,0 +1,104 @@
+name: AIU1 experimental model training
+
+on:
+  # Trains once when this workflow is introduced; later runs can be started manually.
+  push:
+    branches: ["aiu1/**"]
+    paths:
+      - ".github/workflows/aiu1-train.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiu1-training-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-and-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout repository including supplied assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-train.txt
+
+      - name: Install training and ONNX dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-train.txt
+
+      - name: Prepare game screenshots and material color maps
+        run: |
+          python tools/prepare_training_data.py \
+            --assets-root "Imagens e modelos pra IA" \
+            --catalog assets/catalog.json \
+            --output datasets/aiu1
+          cat datasets/aiu1/prepare_report.json
+
+      - name: Train experimental checkpoint on repository assets
+        run: |
+          python -m aiu1.training.train \
+            --data-dir datasets/aiu1 \
+            --output-dir runs/aiu1 \
+            --epochs 10 \
+            --batch-size 4 \
+            --patch-size 128 \
+            --workers 2 \
+            --device cpu \
+            --hud-weight 4 \
+            --seed 2026
+
+      - name: Compare against bicubic on held-out source groups
+        run: |
+          python tools/evaluate_checkpoint.py \
+            --checkpoint runs/aiu1/best.pt \
+            --data-dir datasets/aiu1 \
+            --output runs/aiu1/evaluation.json
+
+      - name: Export all 3 x 5 fixed ONNX models
+        run: |
+          python -m aiu1.inference.export_onnx \
+            --checkpoint runs/aiu1/best.pt \
+            --output-dir runs/aiu1/onnx
+
+      - name: Verify all ONNX graphs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import onnx
+          models = sorted(Path("runs/aiu1/onnx").glob("*.onnx"))
+          if len(models) != 15:
+              raise SystemExit(f"Expected 15 ONNX models, found {len(models)}")
+          for path in models:
+              onnx.checker.check_model(onnx.load(str(path)))
+          print(f"Validated {len(models)} ONNX models.")
+          PY
+
+      - name: Upload experimental weights, evaluation and ONNX models
+        uses: actions/upload-artifact@v4
+        with:
+          name: aiu1-trained-experimental-model
+          path: |
+            runs/aiu1/best.pt
+            runs/aiu1/latest.pt
+            runs/aiu1/metrics.jsonl
+            runs/aiu1/evaluation.json
+            runs/aiu1/onnx/*.onnx
+            datasets/aiu1/prepare_report.json
+            datasets/aiu1/hud_annotations.template.json
+          if-no-files-found: error
+          retention-days: 30
