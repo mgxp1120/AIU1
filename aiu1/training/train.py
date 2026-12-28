@@ -100,7 +100,7 @@ def validate(
         if step >= 20:
             break
         hr = hr.to(device, non_blocking=True)
-        lr = degrade_batch(hr)
+        lr = degrade_batch(hr, scale=2.0, randomize=False)
         pred = model(lr, tuple(hr.shape[-2:]), "Máxima")
         losses.append(float(criterion(pred, hr).item()))
         psnrs.append(psnr(pred, hr))
