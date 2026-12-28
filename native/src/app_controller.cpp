@@ -4,6 +4,7 @@
 #include "aiu1/graphics_capture_source.hpp"
 #include "aiu1/overlay_presenter.hpp"
 #include "aiu1/tensor_contract.hpp"
+#include "aiu1/temporal_reconstructor.hpp"
 #include "aiu1/window_catalog.hpp"
 #include <QDesktopServices>
 #include <QDir>
@@ -618,6 +619,7 @@ void AppController::startLiveProcessing() {
             AsyncD3D11ReadbackQueue readback;
             const std::size_t input_plane = static_cast<std::size_t>(input_width) * input_height;
             std::vector<float> input(input_plane * 3u);
+            TemporalReconstructor temporal;
             std::uint64_t processed = 0;
             std::uint64_t last_sequence = 0;
             // Per-stage CPU timings over one-second windows (not GPU timestamps).
@@ -680,11 +682,14 @@ void AppController::startLiveProcessing() {
                         std::chrono::steady_clock::now() - preprocess_stage_start).count();
                 QElapsedTimer inference_timer;
                 inference_timer.start();
-                const auto output = engine.run(input.data(), input.size(), input_shape);
+                auto output = engine.run(input.data(), input.size(), input_shape);
                 const double inference_ms = static_cast<double>(inference_timer.nsecsElapsed()) / 1'000'000.0;
                 if (output.shape != std::vector<std::int64_t>{1, 3, 1080, 1920} ||
                     output.values.size() != 3u * 1920u * 1080u)
                     throw std::runtime_error("O modelo retornou dimensões inesperadas; saída 1920×1080 obrigatória.");
+
+                const auto temporal_stats = temporal.process(
+                    input.data(), input_width, input_height, output.values, 1920, 1080);
 
                 ++processed;
                 constexpr int out_width = 1920;
@@ -731,9 +736,12 @@ void AppController::startLiveProcessing() {
                             const QString output_path = QDir(preview_dir).filePath(QStringLiteral("latest.jpg"));
                             rendered.save(output_path, "JPG", 82);
                             const QString image_url = QUrl::fromLocalFile(output_path).toString();
-                            const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · overlay 1920×1080")
+                            const QString frame_status = QStringLiteral("Frame %1 · %2 · IA %3 ms · temporal %4 · confiança %5% · overlay 1920×1080")
                                 .arg(processed).arg(QString::fromStdString(engine.active_backend()))
-                                .arg(inference_ms, 0, 'f', 1);
+                                .arg(inference_ms, 0, 'f', 1)
+                                .arg(temporal_stats.scene_cut ? QStringLiteral("corte de cena") :
+                                     (temporal_stats.history_used ? QStringLiteral("ativo") : QStringLiteral("aquecendo")))
+                                .arg(temporal_stats.mean_confidence * 100.0, 0, 'f', 0);
                             QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
                                 preview_image_url_ = image_url;
                                 preview_status_ = frame_status;
