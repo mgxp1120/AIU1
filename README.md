@@ -52,11 +52,17 @@ A interface Qt 6/QML mostra as três resoluções, cinco níveis, janelas candid
 
 A captura usa Windows.Graphics.Capture e mantém a textura D3D11 fora do callback. A fila circular de staging tenta recolher apenas frames cuja cópia GPU→CPU terminou, descartando frames antigos quando há atraso. O caminho ao vivo converte a imagem para tensor na CPU, executa ONNX Runtime e apresenta o resultado numa janela layered Win32 sobre a área cliente do jogo. O overlay é experimental: usa DIB/GDI + UpdateLayeredWindow, não composição D3D11.
 
+## Reconstrução temporal experimental
+
+O núcleo temporal estima deslocamento entre blocos de luminância em uma grade reduzida de 160×90, com busca local e checagem forward/backward para rejeitar correspondências inconsistentes. O campo de movimento reprojeta a saída neural anterior sobre o frame atual. A contribuição temporal é limitada a 22% e ponderada pelo erro de correspondência; pixels sem confiança suficiente ou fora dos limites não recebem histórico. Uma média elevada de erro aciona detecção de corte de cena e impede a reutilização do frame anterior. A primeira imagem apenas inicializa o histórico.
+
+Essa implementação é uma base temporal real, mas ainda não equivale a optical flow denso de alta qualidade: não há vetores de movimento fornecidos pelo jogo nem rede neural temporal. A checagem forward/backward reduz a influência de blocos inconsistentes, mas não resolve todos os casos de oclusão e desoclusão. O algoritmo é CPU e pode custar tempo adicional por frame; o benchmark e o ajuste da força temporal precisam ser feitos em jogos reais. Os testes nativos cobrem estabilidade em frame repetido, deslocamento sintético e corte abrupto de cena.
+
 ## Ainda falta para chamar de pronto
 
 - Validar o overlay em jogos e monitores reais; fullscreen exclusivo, HDR, anti-cheat e múltiplos monitores ainda não foram testados.
 - Remover transferências CPU desnecessárias e construir um caminho GPU-resident com buffers e I/O binding compatíveis com DirectML.
-- Implementar reconstrução temporal com histórico de quadros, estimativa de movimento e estabilidade de detalhes.
+- Aprimorar tratamento de oclusões/desoclusões, movimento rápido e objetos com padrões repetitivos.
 - Validação de HUD em coordenadas reais e mais variedade de jogos/capturas.
 - Benchmark de FPS, latência, uso de VRAM e estabilidade na RX 560 física.
 - Testes visuais com artefatos e comparação A/B contra bicúbico/FSR.
