@@ -15,7 +15,7 @@ AIU1 é um projeto em desenvolvimento para reconstrução espacial de imagens de
 
 ## Treinamento experimental
 
-O workflow GitHub Actions executa a preparação local, 60 épocas CPU, avaliação em fontes reservadas, exportação dos 15 ONNX e validação dos grafos. O resultado é publicado como artefato temporário do workflow, não como versão final.
+O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao longo do conjunto), além das referências CC0 do Poly Haven, prepara os screenshots e materiais locais, treina por 40 épocas em CPU, avalia em grupos reservados e exporta os 15 ONNX. O resultado é publicado como artefato temporário do workflow, não como versão final. O job agora tem limite de 180 minutos; o treino pode ser interrompido por limite de tempo ou disponibilidade do runner.
 
 O primeiro experimento de 10 épocas gerou pesos reais, mas o ganho sobre bicúbico foi praticamente zero (aprox. 0,0005 dB em PSNR). Esse checkpoint é apenas uma linha de base; não deve ser usado como prova de reconstrução avançada.
 
