@@ -5,6 +5,7 @@
 #include "aiu1/temporal_reconstructor.hpp"
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -120,6 +121,16 @@ int main() {
         assert(!motion_stats.scene_cut);
         assert(motion_stats.mean_motion_x_pixels < -0.5);
         assert(motion_stats.mean_motion_y_pixels < -0.2);
+
+        std::vector<float> flat(mp * 3u, 0.5f);
+        TemporalReconstructor flat_tracker;
+        std::vector<float> flat_output(static_cast<std::size_t>(mo) * mh * 3u, 0.2f);
+        flat_tracker.process(flat.data(), mw, mh, flat_output, mo, mh);
+        std::vector<float> flat_next(flat_output.size(), 0.3f);
+        const auto flat_stats = flat_tracker.process(flat.data(), mw, mh, flat_next, mo, mh);
+        assert(!flat_stats.scene_cut);
+        assert(std::abs(flat_stats.mean_motion_x_pixels) < 0.1);
+        assert(std::abs(flat_stats.mean_motion_y_pixels) < 0.1);
         temporal.reset();
     }
     std::cout << "AIU1 native core tests passed.\n";
