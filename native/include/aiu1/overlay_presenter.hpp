@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Windows.h>
-#include <QImage>
 
 namespace aiu1 {
 class OverlayPresenter final {
@@ -10,7 +9,7 @@ public:
     ~OverlayPresenter();
     OverlayPresenter(const OverlayPresenter&) = delete;
     OverlayPresenter& operator=(const OverlayPresenter&) = delete;
-    void present(HWND target, const QImage& frame);
+    void present(HWND target, const float* rgb_planar, int frame_width, int frame_height);
     void hide() noexcept;
 private:
     void ensure_window();
