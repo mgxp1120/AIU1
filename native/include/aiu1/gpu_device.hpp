@@ -16,6 +16,7 @@ enum class GpuVendor : std::uint8_t {
 };
 
 struct GpuAdapterInfo final {
+    std::uint32_t adapter_index{0};
     std::wstring name;
     GpuVendor vendor{GpuVendor::Unknown};
     std::uint32_t vendor_id{0};
@@ -28,10 +29,6 @@ struct GpuAdapterInfo final {
 };
 
 [[nodiscard]] const wchar_t* vendor_name(GpuVendor vendor) noexcept;
-
-// Enumerates DXGI adapters and attempts to create a real D3D11 device on each
-// hardware adapter. Failed adapters remain in the result with their HRESULT,
-// allowing the application to explain why an adapter was unavailable.
 [[nodiscard]] std::vector<GpuAdapterInfo> enumerate_gpu_adapters();
 
 } // namespace aiu1

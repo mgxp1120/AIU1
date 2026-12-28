@@ -33,39 +33,23 @@ bool create_d3d11_device(
     IDXGIAdapter1* adapter,
     D3D_FEATURE_LEVEL& selected_level,
     HRESULT& status) noexcept {
-
     constexpr std::array<D3D_FEATURE_LEVEL, 2> levels{
         D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
     };
-
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     status = D3D11CreateDevice(
-        adapter,
-        D3D_DRIVER_TYPE_UNKNOWN,
-        nullptr,
-        0,
-        levels.data(),
-        static_cast<UINT>(levels.size()),
-        D3D11_SDK_VERSION,
-        device.GetAddressOf(),
-        &selected_level,
-        context.GetAddressOf());
-
-    // Older runtimes may reject the 11.1 enum with E_INVALIDARG.
+        adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
+        levels.data(), static_cast<UINT>(levels.size()),
+        D3D11_SDK_VERSION, device.GetAddressOf(),
+        &selected_level, context.GetAddressOf());
     if (status == E_INVALIDARG) {
         constexpr D3D_FEATURE_LEVEL fallback = D3D_FEATURE_LEVEL_11_0;
         status = D3D11CreateDevice(
-            adapter,
-            D3D_DRIVER_TYPE_UNKNOWN,
-            nullptr,
-            0,
-            &fallback,
-            1,
-            D3D11_SDK_VERSION,
-            device.ReleaseAndGetAddressOf(),
-            &selected_level,
+            adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
+            &fallback, 1, D3D11_SDK_VERSION,
+            device.ReleaseAndGetAddressOf(), &selected_level,
             context.ReleaseAndGetAddressOf());
     }
     return SUCCEEDED(status);
@@ -75,14 +59,10 @@ bool create_d3d11_device(
 
 const wchar_t* vendor_name(GpuVendor vendor) noexcept {
     switch (vendor) {
-    case GpuVendor::Nvidia:
-        return L"NVIDIA";
-    case GpuVendor::Amd:
-        return L"AMD";
-    case GpuVendor::Intel:
-        return L"Intel";
-    default:
-        return L"Desconhecido";
+    case GpuVendor::Nvidia: return L"NVIDIA";
+    case GpuVendor::Amd: return L"AMD";
+    case GpuVendor::Intel: return L"Intel";
+    default: return L"Desconhecido";
     }
 }
 
@@ -92,27 +72,20 @@ std::vector<GpuAdapterInfo> enumerate_gpu_adapters() {
     HRESULT status = CreateDXGIFactory1(
         __uuidof(IDXGIFactory1),
         reinterpret_cast<void**>(factory.GetAddressOf()));
-    if (FAILED(status)) {
-        return result;
-    }
+    if (FAILED(status)) return result;
 
     for (UINT index = 0;; ++index) {
         ComPtr<IDXGIAdapter1> adapter;
         status = factory->EnumAdapters1(index, adapter.GetAddressOf());
-        if (status == DXGI_ERROR_NOT_FOUND) {
-            break;
-        }
-        if (FAILED(status)) {
-            continue;
-        }
+        if (status == DXGI_ERROR_NOT_FOUND) break;
+        if (FAILED(status)) continue;
 
         DXGI_ADAPTER_DESC1 desc{};
         status = adapter->GetDesc1(&desc);
-        if (FAILED(status)) {
-            continue;
-        }
+        if (FAILED(status)) continue;
 
         GpuAdapterInfo info{};
+        info.adapter_index = index;
         info.name = desc.Description;
         info.vendor_id = desc.VendorId;
         info.device_id = desc.DeviceId;

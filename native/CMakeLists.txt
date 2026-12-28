@@ -8,6 +8,7 @@ endif()
 add_library(aiu1_native_core
     src/gpu_device.cpp
     src/window_catalog.cpp
+    src/graphics_capture_source.cpp
 )
 target_include_directories(aiu1_native_core PUBLIC include)
 target_compile_features(aiu1_native_core PUBLIC cxx_std_20)
@@ -16,6 +17,8 @@ target_compile_definitions(aiu1_native_core PUBLIC
     NOMINMAX
     UNICODE
     _UNICODE
+    WINVER=0x0A00
+    _WIN32_WINNT=0x0A00
 )
 target_compile_options(aiu1_native_core PRIVATE
     $<$<CXX_COMPILER_ID:MSVC>:/W4>
@@ -23,7 +26,7 @@ target_compile_options(aiu1_native_core PRIVATE
     $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>
     $<$<CXX_COMPILER_ID:MSVC>:/EHsc>
 )
-target_link_libraries(aiu1_native_core PUBLIC d3d11 dxgi dxguid)
+target_link_libraries(aiu1_native_core PUBLIC d3d11 dxgi dxguid windowsapp)
 
 add_executable(aiu1_diagnostics src/main.cpp)
 target_link_libraries(aiu1_diagnostics PRIVATE aiu1_native_core)

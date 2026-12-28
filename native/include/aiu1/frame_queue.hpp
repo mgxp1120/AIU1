@@ -11,15 +11,12 @@
 
 namespace aiu1 {
 
-// A bounded latest-frame queue. If the consumer falls behind, the oldest
-// pending item is discarded so stale frames cannot build up unbounded latency.
-// This class owns no graphics resources; callers pass move-only frame handles
-// whose lifetime is managed by the relevant D3D backend.
+// A bounded latest-frame queue. If the producer gets ahead, old pending items
+// are discarded so capture latency cannot grow without bound.
 template <typename T>
 class LatestFrameQueue final {
 public:
-    explicit LatestFrameQueue(std::size_t capacity)
-        : capacity_(capacity) {
+    explicit LatestFrameQueue(std::size_t capacity) : capacity_(capacity) {
         if (capacity_ == 0) {
             throw std::invalid_argument("Frame queue capacity must be positive.");
         }
@@ -54,6 +51,20 @@ public:
         return value;
     }
 
+    [[nodiscard]] std::optional<T> try_pop_latest() {
+        std::lock_guard lock(mutex_);
+        if (queue_.empty()) {
+            return std::nullopt;
+        }
+        while (queue_.size() > 1) {
+            queue_.pop_front();
+            ++dropped_frames_;
+        }
+        T value = std::move(queue_.back());
+        queue_.pop_back();
+        return value;
+    }
+
     [[nodiscard]] std::optional<T> wait_pop() {
         std::unique_lock lock(mutex_);
         ready_.wait(lock, [this] { return closed_ || !queue_.empty(); });
@@ -62,6 +73,21 @@ public:
         }
         T value = std::move(queue_.front());
         queue_.pop_front();
+        return value;
+    }
+
+    [[nodiscard]] std::optional<T> wait_pop_latest() {
+        std::unique_lock lock(mutex_);
+        ready_.wait(lock, [this] { return closed_ || !queue_.empty(); });
+        if (queue_.empty()) {
+            return std::nullopt;
+        }
+        while (queue_.size() > 1) {
+            queue_.pop_front();
+            ++dropped_frames_;
+        }
+        T value = std::move(queue_.back());
+        queue_.pop_back();
         return value;
     }
 

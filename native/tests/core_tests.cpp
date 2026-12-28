@@ -27,7 +27,7 @@ int main() {
     LatestFrameQueue<int> queue(2);
     assert(queue.push(1));
     assert(queue.push(2));
-    assert(queue.push(3)); // The oldest pending frame (1) must be dropped.
+    assert(queue.push(3));
     assert(queue.size() == 2);
     assert(queue.dropped_frames() == 1);
 
@@ -36,6 +36,14 @@ int main() {
     assert(first.has_value() && *first == 2);
     assert(second.has_value() && *second == 3);
     assert(!queue.try_pop().has_value());
+
+    LatestFrameQueue<int> latest(3);
+    assert(latest.push(10));
+    assert(latest.push(11));
+    assert(latest.push(12));
+    const auto newest = latest.try_pop_latest();
+    assert(newest.has_value() && *newest == 12);
+    assert(latest.dropped_frames() == 2);
 
     assert(queue.push(4));
     queue.close();
