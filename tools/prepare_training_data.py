@@ -19,13 +19,14 @@ from PIL import Image, ImageOps
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 EXCLUDED_MAP = re.compile(
     r"(normal|normals|nrm|rough|roughness|metallic|metalness|displace|"
-    r"displacement|height|ambient.?occlusion|(?:^|[_\\-.])ao(?:[_\\-.]|$)|"
+    r"displacement|height|ambient.?occlusion|(?:^|[-_.])ao(?:[-_.]|$)|"
     r"opacity|mask|orm|bump|depth|specular|gloss|"
-    r"(?:^|[_\\-.])(?:n|r|m|h)(?:[_\\-.]|$))", re.IGNORECASE
+    r"(?:^|[-_.])(?:n|r|m|h)(?:[-_.]|$))", re.IGNORECASE
 )
 COLOR_MAP = re.compile(
-    r"(albedo|base.?color|diffuse|color|colour|emission|(?:^|[_\\-.])alb(?:[_\\-.]|$)|"
-    r"(?:^|[_\\-.])diff(?:[_\\-.]|$)|(?:^|[_\\-.])d(?:[_\\-.]|$))", re.IGNORECASE
+    r"(albedo|base.?color|diffuse|color|colour|emission|"
+    r"(?:^|[-_.])alb(?:[-_.]|$)|(?:^|[-_.])diff(?:[-_.]|$)|"
+    r"(?:^|[-_.])d(?:[-_.]|$))", re.IGNORECASE
 )
 
 def stable_id(value: str) -> str:
@@ -73,8 +74,9 @@ def main() -> None:
     parser.add_argument("--include-ambiguous-textures", action="store_true")
     parser.add_argument("--max-image-mb", type=int, default=100)
     args = parser.parse_args()
-    assets_root = args.assets_root.resolve()
-    output = args.output.resolve()
+    if args.max_image_mb < 1:
+        raise SystemExit("--max-image-mb must be at least 1.")
+    assets_root, output = args.assets_root.resolve(), args.output.resolve()
     if not assets_root.is_dir():
         raise SystemExit(f"Assets directory not found: {assets_root}")
     if output == assets_root or assets_root in output.parents:
@@ -116,18 +118,15 @@ def main() -> None:
             records.append({
                 "path": destination.relative_to(output).as_posix(),
                 "source_group": f"screenshot:{stable_id(source_key)}",
-                "kind": "game_screenshot",
-                "source": source_key,
+                "kind": "game_screenshot", "source": source_key,
                 "width": width, "height": height,
-                "visual_tags": item.get("visual_tags", []),
-                "hud_regions": regions,
+                "visual_tags": item.get("visual_tags", []), "hud_regions": regions,
             })
             screenshot_count += 1
         except Exception as exc:
             skipped.append({"source": str(item.get("path")), "reason": str(exc)})
 
-    archive_count = 0
-    texture_count = 0
+    archive_count = texture_count = 0
     archive_root = assets_root / "materiais AIU1"
     archives = sorted(archive_root.rglob("*.zip")) if archive_root.exists() else []
     for archive in archives:
@@ -168,8 +167,9 @@ def main() -> None:
 
     if len({r["source_group"] for r in records}) < 2:
         raise SystemExit("Dataset has fewer than two independent source groups; cannot create a safe validation split.")
-    manifest_path = output / "dataset_manifest.jsonl"
-    manifest_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
+    (output / "dataset_manifest.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8"
+    )
     template = {r["source"]: [] for r in records if r["kind"] == "game_screenshot"}
     (output / "hud_annotations.template.json").write_text(
         json.dumps({"annotations": template}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -179,8 +179,7 @@ def main() -> None:
         "material_albedo_maps": texture_count, "archives_seen": archive_count,
         "source_groups": len({r["source_group"] for r in records}),
         "hud_annotated_screenshots": sum(bool(r["hud_regions"]) for r in records if r["kind"] == "game_screenshot"),
-        "skipped_items": len(skipped),
-        "manifest": "dataset_manifest.jsonl",
+        "skipped_items": len(skipped), "manifest": "dataset_manifest.jsonl",
         "note": "High-quality source images are converted into synthetic low-quality inputs during training; these are not paired captures from one game frame.",
     }
     (output / "prepare_report.json").write_text(
