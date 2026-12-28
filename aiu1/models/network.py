@@ -158,8 +158,14 @@ class AIU1Net(nn.Module):
 
         residual = F.pixel_shuffle(subpixels, factor)
         if residual.shape[-2:] != output_size:
+            # TorchScript ONNX export does not support interpolate(antialias=True).
+            # A small depthwise box filter before a possible downscale reduces
+            # aliasing using a standard Conv node supported by DirectML/ONNX.
+            if residual.shape[-2] > output_size[0] or residual.shape[-1] > output_size[1]:
+                channels = residual.shape[1]
+                low_pass = residual.new_full((channels, 1, 3, 3), 1.0 / 9.0)
+                residual = F.conv2d(residual, low_pass, padding=1, groups=channels)
             residual = F.interpolate(
-                residual, size=output_size, mode="bilinear",
-                align_corners=False, antialias=True,
+                residual, size=output_size, mode="bilinear", align_corners=False
             )
         return (base + residual).clamp(0.0, 1.0)
