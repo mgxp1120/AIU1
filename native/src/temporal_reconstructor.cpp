@@ -178,8 +178,10 @@ TemporalStats TemporalReconstructor::process(
                     const float weight = kMaxTemporalWeight * confidence;
                     for (int channel = 0; channel < 3; ++channel) {
                         const std::size_t plane = static_cast<std::size_t>(channel) * output_plane;
-                        const float old_value = previous_output_[plane + src];
-                        const float now_value = current_output_rgb_nchw[plane + dst];
+                        const float raw_now = current_output_rgb_nchw[plane + dst];
+                        const float now_value = std::isfinite(raw_now) ? raw_now : 0.0f;
+                        const float raw_old = previous_output_[plane + src];
+                        const float old_value = std::isfinite(raw_old) ? raw_old : now_value;
                         current_output_rgb_nchw[plane + dst] = now_value + (old_value - now_value) * weight;
                     }
                 }
