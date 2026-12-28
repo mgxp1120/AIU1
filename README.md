@@ -80,3 +80,10 @@ python tools/prepare_training_data.py --assets-root "Imagens e modelos pra IA" -
 Pode repetir `--extra-images-root` para incluir outras pastas de imagens. Cada imagem externa recebe um grupo de origem independente, evitando que crops da mesma imagem apareçam simultaneamente no treino e na validação. As entradas são convertidas em RGB e degradadas sinteticamente durante o treino; não são pares reais LR/HR de uma captura de jogo.
 
 **Licença e uso:** o DIV2K é distribuído para fins de pesquisa acadêmica; confira os termos do dataset antes de redistribuir imagens ou usar os dados em produto comercial. O AIU1 baixa os arquivos apenas localmente e não os inclui no repositório. Fonte: ETH Zurich, https://data.vision.ee.ethz.ch/cvl/DIV2K/.
+
+
+## Dados externos CC0 para treino
+
+O workflow baixa até 48 mapas RGB diffuse/albedo do Poly Haven, com preferência por resolução 1K e limite de 16 MB por arquivo, para ampliar a diversidade de superfícies. O downloader exclui mapas técnicos (normal, roughness, metalness, displacement, AO etc.) e registra origem/licença em datasets/polyhaven_cc0/polyhaven_report.json. Esses materiais ajudam a aprender padrões de superfície, mas não substituem screenshots reais de jogos nem dados temporais. Poly Haven publica seus assets sob CC0 e documenta o uso da API e requisitos de atribuição em https://polyhaven.com/our-api. O projeto deve manter crédito visível a Poly Haven caso distribua material derivado do uso da API.
+
+A licença do DIV2K restringe o conjunto a pesquisa acadêmica; por isso ele não é baixado automaticamente nem tratado como conteúdo livre para redistribuição. O pipeline automático usa os materiais CC0 do Poly Haven e os assets fornecidos pelo usuário.
