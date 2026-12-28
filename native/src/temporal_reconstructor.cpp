@@ -64,6 +64,7 @@ TemporalStats TemporalReconstructor::process(
         struct Motion { int dx{0}; int dy{0}; float error{1.0f}; };
         std::vector<Motion> motion(static_cast<std::size_t>(blocks_x) * blocks_y);
         double total_error = 0.0;
+        double total_dx = 0.0, total_dy = 0.0;
         std::size_t motion_count = 0;
 
         for (int by = 0; by < blocks_y; ++by) {
@@ -99,11 +100,17 @@ TemporalStats TemporalReconstructor::process(
                 auto& m = motion[static_cast<std::size_t>(by) * blocks_x + bx];
                 m.dx = best_dx; m.dy = best_dy; m.error = best_error;
                 total_error += best_error;
+                total_dx += best_dx;
+                total_dy += best_dy;
                 ++motion_count;
             }
         }
 
         stats.mean_motion_error = motion_count ? total_error / motion_count : 1.0;
+        if (motion_count) {
+            stats.mean_motion_x_pixels = total_dx / motion_count * input_width / kGridWidth;
+            stats.mean_motion_y_pixels = total_dy / motion_count * input_height / kGridHeight;
+        }
         stats.scene_cut = stats.mean_motion_error > kSceneCutThreshold;
         if (!stats.scene_cut) {
             double confidence_sum = 0.0;
