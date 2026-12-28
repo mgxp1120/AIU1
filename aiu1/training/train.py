@@ -1,4 +1,4 @@
-"""Train AIU1Net across every active power and each of the three degradation scales."""
+"""Train AIU1Net across every active power and each of the four degradation scales."""
 from __future__ import annotations
 import argparse
 import copy
@@ -90,7 +90,7 @@ def validate(model: torch.nn.Module, loader: DataLoader, device: torch.device,
     if len(loader.dataset) == 0:
         return None
 
-    # A checkpoint must work across all three shipped scale factors, not just
+    # A checkpoint must work across all four shipped scale factors, not just
     # the 2x validation path. Keep per-scale diagnostics and score the mean
     # PSNR gain over the same bicubic baseline for every trainable power.
     values = {
@@ -191,7 +191,7 @@ def validate(model: torch.nn.Module, loader: DataLoader, device: torch.device,
         "powers": summary,
         "scales": per_scale,
         "selection_score_db": selection_score,
-        "selection_metric": "mean PSNR gain over bicubic across all 3 scales and 4 trainable powers",
+        "selection_metric": "mean PSNR gain over bicubic across all 4 scales and 4 trainable powers",
     }
 
 def main() -> None:
