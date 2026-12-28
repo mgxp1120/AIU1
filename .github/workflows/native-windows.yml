@@ -42,6 +42,11 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
 
+      - name: Set up Python 3.12 for ONNX smoke generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install ONNX Runtime DirectML NuGet package
         shell: pwsh
         run: |
