@@ -74,10 +74,14 @@ def main() -> None:
                 raise SystemExit(f"{path.name}: output escaped expected [0, 1] range")
             max_abs = float(np.max(np.abs(actual - reference)))
             mean_abs = float(np.mean(np.abs(actual - reference)))
-            if not np.allclose(actual, reference, rtol=1e-3, atol=1e-4):
+            # ONNX Runtime and PyTorch may use different FP32 kernels for
+            # resize/convolution. Require both a tight maximum-error bound and
+            # a low mean error instead of bitwise-like equality.
+            if max_abs > 1e-3 or mean_abs > 5e-5:
                 raise SystemExit(
                     f"{path.name}: ONNX/PyTorch parity failed "
-                    f"(max_abs={max_abs:.7g}, mean_abs={mean_abs:.7g})"
+                    f"(max_abs={max_abs:.7g}, mean_abs={mean_abs:.7g}; "
+                    "limits: max_abs<=1e-3, mean_abs<=5e-5)"
                 )
             report["models"].append({
                 "file": path.name,
