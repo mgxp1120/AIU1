@@ -100,6 +100,8 @@ def main() -> None:
     parser.add_argument("--hud-annotations", type=Path, default=None)
     parser.add_argument("--include-ambiguous-textures", action="store_true")
     parser.add_argument("--max-image-mb", type=int, default=100)
+    parser.add_argument("--external-assets-root", type=Path, default=None,
+                        help="Optional folder of externally downloaded licensed RGB images.")
     parser.add_argument("--extra-images-root", type=Path, action="append", default=[], help="Additional image folders (repeatable), e.g. external/DIV2K/DIV2K_train_HR")
     args = parser.parse_args()
     if args.max_image_mb < 1:
@@ -226,6 +228,26 @@ def main() -> None:
         except (OSError, zipfile.BadZipFile) as exc:
             skipped.append({"source": str(archive), "reason": f"archive error: {exc}"})
 
+    # Optional externally sourced RGB assets (Poly Haven CC0 diffuse/albedo).
+    external_root = args.external_assets_root.resolve() if args.external_assets_root else None
+    external_count = 0
+    if external_root and external_root.is_dir():
+        for source in sorted(p for p in external_root.rglob("*")
+                             if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS):
+            try:
+                destination = images_dir / f"external_{stable_id(str(source))}.jpg"
+                width, height = save_rgb(source.read_bytes(), destination)
+                records.append({
+                    "path": destination.relative_to(output).as_posix(),
+                    "source_group": f"external:{stable_id(str(source))}",
+                    "kind": "external_rgb_asset", "source": str(source.relative_to(external_root)),
+                    "width": width, "height": height,
+                    "visual_tags": ["material", "albedo", "external_cc0"], "hud_regions": [],
+                })
+                external_count += 1
+            except Exception as exc:
+                skipped.append({"source": str(source), "reason": str(exc)})
+
     if len({r["source_group"] for r in records}) < 2:
         raise SystemExit("Dataset has fewer than two independent source groups; cannot create a safe validation split.")
     (output / "dataset_manifest.jsonl").write_text(
@@ -237,7 +259,7 @@ def main() -> None:
     )
     summary = {
         "images": len(records), "screenshots": screenshot_count, "external_hr_images": external_image_count,
-        "material_albedo_maps": texture_count, "archives_seen": archive_count,
+        "material_albedo_maps": texture_count, "external_rgb_assets": external_count, "archives_seen": archive_count,
         "source_groups": len({r["source_group"] for r in records}),
         "hud_annotated_screenshots": sum(bool(r["hud_regions"]) for r in records if r["kind"] == "game_screenshot"),
         "skipped_items": len(skipped), "manifest": "dataset_manifest.jsonl",
