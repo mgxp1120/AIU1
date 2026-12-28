@@ -102,8 +102,29 @@ Pode repetir `--extra-images-root` para incluir outras pastas de imagens. Cada i
 
 O workflow baixa até 48 mapas RGB diffuse/albedo do Poly Haven, com preferência por resolução 1K e limite de 16 MB por arquivo, para ampliar a diversidade de superfícies. O downloader exclui mapas técnicos (normal, roughness, metalness, displacement, AO etc.) e registra origem/licença em datasets/polyhaven_cc0/polyhaven_report.json. Esses materiais ajudam a aprender padrões de superfície, mas não substituem screenshots reais de jogos nem dados temporais. Poly Haven publica seus assets sob CC0 e documenta o uso da API e requisitos de atribuição em https://polyhaven.com/our-api. O projeto deve manter crédito visível a Poly Haven caso distribua material derivado do uso da API.
 
-A licença do DIV2K restringe o conjunto a pesquisa acadêmica; por isso ele não é baixado automaticamente nem tratado como conteúdo livre para redistribuição. O pipeline automático usa os materiais CC0 do Poly Haven e os assets fornecidos pelo usuário.
+A licença do DIV2K restringe seu uso a pesquisa acadêmica; o workflow de treinamento baixa uma seleção para experimentação interna, mas não redistribui as imagens no pacote do aplicativo. Não trate os dados nem modelos derivados como liberados para uso comercial sem revisar os termos aplicáveis. O pipeline também usa materiais CC0 do Poly Haven e assets fornecidos pelo usuário.
 
 ## Inicialização simplificada no Windows
 
 Ao extrair o pacote, mantenha a pasta `models` ao lado de `aiu1_app.exe`. O aplicativo procura automaticamente o arquivo ONNX que corresponde à resolução e potência selecionadas, incluindo subpastas como `models/baseline-experimental`, e tenta validar o modelo ao iniciar. Ao trocar resolução ou potência, procura e valida novamente o arquivo correspondente. Se não encontrar o modelo, informa o nome esperado e mantém a seleção manual disponível. Se DirectML não tiver adaptador físico enumerável, a validação usa CPU automaticamente e informa o fallback. A primeira execução ainda exige extrair o ZIP e abrir `aiu1_app.exe`; não há instalador nem atualização automática nesta etapa.
+
+
+## Retreinamento experimental concluído — 28/12/2026
+
+O workflow `AIU1 full dataset retraining` terminou com sucesso. O conjunto preparado registrou 417 imagens: 22 screenshots de jogos, 256 imagens HR do DIV2K, 91 mapas de albedo/cor dos pacotes locais e 48 referências RGB CC0 do Poly Haven. O split reservou 87 imagens de validação e separou 341 grupos de origem. Nenhuma screenshot recebeu anotação manual de HUD; 11 receberam apenas priors fracas geradas por tags.
+
+**Comparação automatizada contra bicúbico:** em 87 imagens reservadas, com degradação sintética determinística e entradas idênticas, os ganhos médios de PSNR foram:
+
+| Perfil | Leve | Equilibrada | Alta | Máxima |
+|---|---:|---:|---:|---:|
+| Qualidade (1,5×) | +0,348 dB | +0,360 dB | +0,365 dB | +0,365 dB |
+| Equilibrado (2×) | +0,355 dB | +0,361 dB | +0,363 dB | +0,363 dB |
+| Desempenho (2,248×) | +0,073 dB | +0,077 dB | +0,078 dB | +0,080 dB |
+
+Os ganhos de SSIM também foram positivos nesse teste. O resultado é uma melhoria mensurável sobre bicúbico no cenário sintético avaliado, mas **não comprova qualidade em jogos reais nem generalização ampla**. O próprio relatório classifica o split como pequeno e diagnóstico. O modelo ainda é uma rede espacial compacta que adiciona um residual aprendido à base bicúbica; não é uma rede temporal, não recebe vetores de movimento do jogo e não foi treinada com pares LR/HR capturados simultaneamente de jogos.
+
+O workflow exportou 15 modelos ONNX e todos passaram pelo `onnx.checker`. Isso valida a estrutura dos grafos, não substitui uma inferência de ponta a ponta em hardware real. A CI Windows compilou a aplicação Qt/MSVC, executou os testes nativos, verificou ONNX Runtime com um modelo identidade de smoke test e publicou o runtime. Ainda falta executar inferência de ponta a ponta com os 15 modelos treinados, comparar imagens visuais e medir FPS/latência na RX 560 física.
+
+O aplicativo procura automaticamente os nomes de modelo correspondentes ao perfil e potência em `models/`, incluindo subpastas. O pacote Windows deve manter `models/baseline-experimental/` ao lado do executável.
+
+**Próximas validações obrigatórias:** inferência real dos 15 grafos com ONNX Runtime, inspeção visual em screenshots de jogos fora do treino, anotação manual de HUD, testes de movimento/oclusão, benchmark na RX 560 e validação de captura/overlay em jogos reais. Até lá, o AIU1 continua experimental e a PR permanece draft.
