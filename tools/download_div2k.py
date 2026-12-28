@@ -39,11 +39,11 @@ def download(url: str, target: Path) -> None:
                 output.write(chunk)
                 received += len(chunk)
                 if total:
-                    print(f"\\rDownloading {target.name}: {received * 100 / total:5.1f}%", end="", flush=True)
+                    print(f"\rDownloading {target.name}: {received * 100 / total:5.1f}%", end="", flush=True)
         if total and received != total:
             raise IOError(f"Incomplete download: expected {total} bytes, received {received}")
         temporary.replace(target)
-        print(f"\\nSaved {target} ({received / (1024**3):.2f} GiB)")
+        print(f"\nSaved {target} ({received / (1024**3):.2f} GiB)")
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
