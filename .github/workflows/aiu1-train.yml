@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   train-and-export:
-    runs-on: ubuntu-latest
+    # HUD-tagged screenshots use anchor-biased crop sampling during training.
+runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       OMP_NUM_THREADS: "2"

@@ -2,7 +2,12 @@
 from __future__ import annotations
 import argparse
 import json
+import sys
 from pathlib import Path
+
+# Python sets sys.path[0] to tools/ when this file is run by path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import torch
 from torch.nn import functional as F
 from torch.utils.data import DataLoader
@@ -23,8 +28,7 @@ def main() -> None:
     if args.max_batches < 1 or args.batch_size < 1:
         raise SystemExit("max-batches and batch-size must be positive.")
     torch.set_num_threads(max(1, min(4, torch.get_num_threads())))
-    device = torch.device("cpu")
-    model = load_model(args.checkpoint, device)
+    model = load_model(args.checkpoint, torch.device("cpu"))
     dataset = ImageFolderDataset(
         args.data_dir, patch_size=128, split="validation",
         seed=2026, augment=False, return_metadata=False,
@@ -46,10 +50,8 @@ def main() -> None:
             lr = degrade_batch(hr, scale=scale, randomize=False)
             with torch.inference_mode():
                 output = model(lr, tuple(hr.shape[-2:]), "Máxima")
-                baseline = F.interpolate(
-                    lr, size=tuple(hr.shape[-2:]),
-                    mode="bicubic", align_corners=False,
-                ).clamp(0.0, 1.0)
+                baseline = F.interpolate(lr, size=tuple(hr.shape[-2:]),
+                    mode="bicubic", align_corners=False).clamp(0.0, 1.0)
             model_psnr.append(psnr(output, hr))
             base_psnr.append(psnr(baseline, hr))
             model_ssim.append(ssim_score(output, hr))
@@ -57,8 +59,7 @@ def main() -> None:
         if not model_psnr:
             raise RuntimeError("Validation loader produced no batches.")
         report["profiles"][name] = {
-            "scale": scale,
-            "batches": len(model_psnr),
+            "scale": scale, "batches": len(model_psnr),
             "aiu1_psnr": sum(model_psnr) / len(model_psnr),
             "bicubic_psnr": sum(base_psnr) / len(base_psnr),
             "psnr_delta_db": (sum(model_psnr) - sum(base_psnr)) / len(model_psnr),

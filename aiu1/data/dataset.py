@@ -10,6 +10,38 @@ from PIL import Image, ImageOps, ImageDraw
 from torch.utils.data import Dataset
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+HUD_CROP_ANCHORS = (
+    (0.0, 0.0), (0.5, 0.0), (1.0, 0.0),
+    (0.0, 0.5), (0.5, 0.5), (1.0, 0.5),
+    (0.0, 1.0), (0.5, 1.0), (1.0, 1.0),
+)
+HUD_TAG_MARKERS = {"crosshair", "inventory_ui", "small_text", "text", "instrument_panels"}
+
+def is_hud_candidate(record: dict[str, Any]) -> bool:
+    tags = record.get("visual_tags") or []
+    return any(
+        "hud" in str(tag).lower() or str(tag).lower() in HUD_TAG_MARKERS
+        for tag in tags
+    )
+
+def choose_crop_origin(
+    image_width: int,
+    image_height: int,
+    patch_size: int,
+    augment: bool,
+    hud_candidate: bool,
+) -> tuple[int, int]:
+    """Bias tagged HUD frames to nine screen anchors; never fabricates a mask."""
+    max_left = image_width - patch_size
+    max_top = image_height - patch_size
+    if max_left < 0 or max_top < 0:
+        raise ValueError("Image must be at least as large as the requested patch.")
+    if not augment:
+        return max_left // 2, max_top // 2
+    if hud_candidate and random.random() < 0.75:
+        anchor_x, anchor_y = random.choice(HUD_CROP_ANCHORS)
+        return round(max_left * anchor_x), round(max_top * anchor_y)
+    return random.randint(0, max_left), random.randint(0, max_top)
 
 class ImageFolderDataset(Dataset):
     def __init__(self, root: str | Path, patch_size: int = 192, split: str = "train",
@@ -103,13 +135,11 @@ class ImageFolderDataset(Dataset):
                         max(self.patch_size, round(image.height * ratio)))
             image = image.resize(new_size, Image.Resampling.LANCZOS)
         resized_width, resized_height = image.size
-        max_left, max_top = resized_width - self.patch_size, resized_height - self.patch_size
-        if self.augment:
-            left, top = random.randint(0, max_left), random.randint(0, max_top)
-        else:
-            left, top = max_left // 2, max_top // 2
+        left, top = choose_crop_origin(
+            resized_width, resized_height, self.patch_size,
+            self.augment, is_hud_candidate(record),
+        )
         crop_box = (left, top, left + self.patch_size, top + self.patch_size)
-
         hud_mask = Image.new("L", (resized_width, resized_height), 0)
         if record.get("hud_regions"):
             scale_x, scale_y = resized_width / original_width, resized_height / original_height

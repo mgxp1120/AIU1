@@ -1,8 +1,9 @@
 import json
+import random
 from pathlib import Path
 import torch
 from PIL import Image
-from aiu1.data.dataset import ImageFolderDataset
+from aiu1.data.dataset import ImageFolderDataset, choose_crop_origin, is_hud_candidate
 from aiu1.training.losses import AIU1Loss
 
 def _write_manifest(root: Path) -> None:
@@ -13,6 +14,7 @@ def _write_manifest(root: Path) -> None:
         records.append({
             "path": f"images/{i}.png", "source_group": f"group-{i // 2}",
             "kind": "game_screenshot" if i < 4 else "material_albedo",
+            "visual_tags": ["minimap_hud"] if i == 0 else [],
             "hud_regions": [[0.25, 0.25, 0.5, 0.5]] if i == 0 else [],
         })
     (root / "dataset_manifest.jsonl").write_text(
@@ -33,6 +35,15 @@ def test_manifest_split_keeps_source_groups_together_and_masks_hud(tmp_path: Pat
     assert image.shape == (3, 64, 64)
     assert mask.shape == (1, 64, 64)
     assert mask.max() == 1 and mask.sum() > 0
+
+def test_hud_tag_detection_and_anchor_crop(monkeypatch):
+    assert is_hud_candidate({"visual_tags": ["forest", "minimap_hud"]})
+    assert is_hud_candidate({"visual_tags": ["crosshair"]})
+    assert not is_hud_candidate({"visual_tags": ["forest", "terrain"]})
+    monkeypatch.setattr(random, "random", lambda: 0.0)
+    monkeypatch.setattr(random, "choice", lambda _values: (1.0, 1.0))
+    assert choose_crop_origin(192, 128, 64, augment=True, hud_candidate=True) == (128, 64)
+    assert choose_crop_origin(192, 128, 64, augment=False, hud_candidate=True) == (64, 32)
 
 def test_hud_weighted_loss_is_finite_and_differentiable():
     prediction = torch.rand(2, 3, 32, 32, requires_grad=True)
