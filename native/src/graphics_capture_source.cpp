@@ -9,6 +9,12 @@
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include <wrl/client.h>
 
+struct __declspec(uuid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"))
+    IAIU1Direct3DDxgiInterfaceAccess : IUnknown {
+    virtual HRESULT __stdcall GetInterface(REFIID iid, void** object) = 0;
+};
+
+
 namespace aiu1 {
 namespace {
 
@@ -101,12 +107,7 @@ void GraphicsCaptureSource::start(HWND target_window, std::uint32_t adapter_inde
 
     create_device(adapter_index);
 
-    auto activation_factory = winrt::get_activation_factory<CaptureItem>();
-    auto interop_factory = activation_factory.as<IGraphicsCaptureItemInterop>();
-    interop_factory->CreateForWindow(
-        target_window,
-        winrt::guid_of<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>(),
-        reinterpret_cast<void**>(winrt::put_abi(item_)));
+    item_ = create_capture_item(target_window);
 
     last_size_ = item_.Size();
     if (last_size_.Width <= 0 || last_size_.Height <= 0) {
@@ -195,7 +196,7 @@ void GraphicsCaptureSource::on_frame_arrived(
         }
 
         auto surface = frame.Surface();
-        auto dxgi_access = surface.as<IDirect3DDxgiInterfaceAccess>();
+        auto dxgi_access = surface.as<IAIU1Direct3DDxgiInterfaceAccess>();
         ComPtr<ID3D11Texture2D> texture;
         winrt::check_hresult(dxgi_access->GetInterface(IID_PPV_ARGS(&texture)));
 
