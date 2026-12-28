@@ -200,7 +200,7 @@ AppController::AppController(QObject* parent)
 }
 AppController::~AppController() { stopLiveProcessing(); }
 QStringList AppController::resolutionModes() const {
-    return {QStringLiteral("Qualidade"), QStringLiteral("Equilibrado"), QStringLiteral("Desempenho")};
+    return {QStringLiteral("Qualidade"), QStringLiteral("Equilibrado"), QStringLiteral("Desempenho"),\n            QStringLiteral("Ultra-desempenho")};
 }
 QStringList AppController::powerLevels() const {
     return {QStringLiteral("Desativada"), QStringLiteral("Leve"), QStringLiteral("Equilibrada"),
