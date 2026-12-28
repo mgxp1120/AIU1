@@ -155,6 +155,7 @@ TemporalStats TemporalReconstructor::process(
         stats.scene_cut = stats.mean_motion_error > kSceneCutThreshold;
         if (!stats.scene_cut) {
             double confidence_sum = 0.0;
+            bool history_applied = false;
             for (int y = 0; y < output_height; ++y) {
                 const int gy = std::min(kGridHeight - 1, (y * kGridHeight) / output_height);
                 const int by = std::min(blocks_y - 1, gy / kBlock);
@@ -171,6 +172,7 @@ TemporalStats TemporalReconstructor::process(
                     const int py = y + static_cast<int>(std::lround(
                         static_cast<double>(m.dy) * output_height / kGridHeight));
                     if (px < 0 || py < 0 || px >= output_width || py >= output_height) continue;
+                    history_applied = true;
                     const std::size_t dst = static_cast<std::size_t>(y) * output_width + x;
                     const std::size_t src = static_cast<std::size_t>(py) * output_width + px;
                     const float weight = kMaxTemporalWeight * confidence;
@@ -183,7 +185,7 @@ TemporalStats TemporalReconstructor::process(
                 }
             }
             stats.mean_confidence = confidence_sum / static_cast<double>(output_plane);
-            stats.history_used = stats.mean_confidence > 0.05;
+            stats.history_used = history_applied;
         }
     } else {
         stats.scene_cut = !previous_luma_.empty();
