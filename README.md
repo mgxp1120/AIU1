@@ -1,127 +1,85 @@
-# AIU1 — fundação neural
+# AIU1 — fundação neural e dataset
 
-Este repositório começa a implementação do AIU1 a partir de recursos de referência. A branch base não continha aplicação, motor, modelo treinado ou pipeline preexistente. Esta etapa constrói uma fundação de ML real, sem afirmar que a captura de jogos ou o executável final já existem.
+O AIU1 está em desenvolvimento. Esta branch contém a arquitetura e o pipeline de treino, além da primeira camada nativa Windows. Não há checkpoint treinado publicado e não há ainda um upscaler integrado ao pipeline de apresentação de jogos.
 
-## O que esta etapa implementa
+## O que existe
 
-- Arquitetura neural própria para super-resolução: blocos residuais depthwise-separable, atenção de canal/espacial e reconstrução residual sobre uma referência bicúbica.
-- Cinco níveis de potência com caminhos neurais distintos: Desativada, Leve, Equilibrada, Alta e Máxima.
-- Exatamente três perfis fixos de entrada, todos com saída de referência 1920×1080.
-- Degradação sintética online: blur, reamostragem com filtros variados, ruído e pequenas variações de cor.
-- Dataset de imagens HR locais, divisão treino/validação determinística, treino AdamW, AMP CUDA opcional, EMA, checkpoints retomáveis e métricas PSNR/SSIM.
-- Inferência neural em imagem estática após treinamento e exportação ONNX opcional por perfil.
-- Inventário versionado dos materiais preexistentes.
-- CI Windows para testes unitários de CPU.
+- Modelo espacial próprio em PyTorch com blocos residuais separáveis, atenção de canal/espacial e reconstrução residual.
+- Exatamente três perfis (1280×720, 960×540 e 854×480 → 1920×1080) e cinco níveis de potência.
+- Degradação sintética online, treino AdamW, AMP CUDA opcional, EMA, checkpoint retomável e métricas PSNR/SSIM.
+- Inferência de imagem estática e exportação ONNX por perfil/potência.
+- Núcleo C++20: enumeração DXGI, catálogo de janelas, Windows.Graphics.Capture e fila limitada de quadros.
+- Wrapper ONNX Runtime opcional, DirectML-first/CPU fallback, validação FP32 NCHW RGB e CLI de inferência sintética.
 
-## Ainda não implementado
+## Sobre os seus materiais
 
-- Aplicativo Qt/QML e núcleo C++20.
-- Captura em tempo real (Windows.Graphics.Capture / Desktop Duplication).
-- Inferência nativa ONNX Runtime/DirectML, CUDA, OpenVINO ou Vulkan.
-- Reconstrução temporal, detector HUD em tempo real, benchmarks de jogos e empacotamento do aplicativo Windows.
-- Pesos treinados distribuídos. Este commit não cria nem declara nenhum checkpoint pronto.
+A branch contém 22 screenshots JFIF e 14 arquivos ZIP de materiais. Eles ainda não tinham sido usados para treinar pesos. O catálogo assets/catalog.json identifica screenshots de floresta, vegetação, terreno, cidades, corrida, cenas subaquáticas e várias interfaces/HUDs. Os nomes dos pacotes incluem casca, folhagem, grama, folhas, solo, madeira e azulejos. O conteúdo interno dos ZIPs só é inspecionado quando o preparador de dataset é executado localmente.
 
-**Atenção:** compilar ou passar testes unitários não comprova desempenho em jogos. A arquitetura só reconstrói padrões aprendidos depois de ser treinada e validada com um conjunto adequado.
+Screenshots e mapas de cor/albedo podem ser usados como alvos HR. O preparador exclui mapas de normais, roughness, metallic, height/displacement, AO, opacity e mapas ORM: eles codificam propriedades que não são cores e ensinariam a rede a inventar cores incorretas. ZIPs Blender são listados para renderização/exportação separada, não tratados como imagens automaticamente.
 
-## Perfis de resolução
+Os originais e ZIPs não são modificados nem reempacotados no dataset. O resultado fica em datasets/aiu1/.
 
-| Perfil | Entrada | Saída |
-|---|---:|---:|
-| Qualidade | 1280×720 | 1920×1080 |
-| Equilibrado | 960×540 | 1920×1080 |
-| Desempenho | 854×480 | 1920×1080 |
+## Preparar o dataset local
 
-O perfil Desempenho tem diferença de proporção inferior a 0,1% em relação a 16:9. A inferência em arquivo ajusta a proporção com recorte central, em vez de deformar a imagem.
-
-## Requisitos
-
-- Python 3.12+
-- PyTorch 2.16.x
-- Pillow, NumPy e pytest
-
-Qt 6.12 LTS é a referência planejada para a futura interface nativa; ainda não faz parte deste commit. As versões de backends nativos serão fixadas quando o núcleo C++ estiver implementado e testado.
-
-## Ambiente de treino
+Na raiz do repositório, com Python 3.12 e dependências instaladas:
 
 ~~~powershell
-py -3.12 -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-pip install -r requirements-train.txt
+python -m pip install -r requirements-train.txt
+python tools/prepare_training_data.py --assets-root "Imagens e modelos pra IA" --catalog assets/catalog.json --output datasets/aiu1
 ~~~
 
-Aponte o treino para uma pasta de imagens que você tenha direito de usar:
+O preparador extrai apenas imagens que pareçam ser mapas RGB de cor/albedo/diffuse/emission. Mapas de dados PBR (normal, roughness, metalness, displacement, height, AO etc.) ficam de fora. Arquivos de nome ambíguo também ficam de fora por padrão; --include-ambiguous-textures permite incluí-los depois de inspeção manual.
+
+Screenshots e texturas são convertidos para JPEG RGB de alta qualidade no dataset derivado. PNG com transparência usa composição em cinza neutro. O relatório prepare_report.json lista itens aceitos e recusados.
+
+## HUDs: prioridade com anotação real
+
+O repositório identifica quais screenshots têm HUD, mira, minimapa, painel ou texto, mas as tags não informam coordenadas exatas. Não inventei caixas de HUD automaticamente. O script gera datasets/aiu1/hud_annotations.template.json; edite nele as regiões visíveis em cada screenshot, usando retângulos normalizados [x, y, largura, altura] entre 0 e 1. Exemplo:
+
+~~~json
+{
+  "annotations": {
+    "caminho/da/screenshot.jfif": [
+      [0.02, 0.84, 0.22, 0.13],
+      [0.46, 0.44, 0.08, 0.12]
+    ]
+  }
+}
+~~~
+
+Depois, gere novamente o dataset passando --hud-annotations datasets/aiu1/hud_annotations.json. No treino, os pixels dentro das regiões anotadas recebem peso configurável (--hud-weight, padrão 4). Isso reforça a fidelidade de texto, ícones e mira. Sem coordenadas anotadas, o modelo não recebe uma máscara HUD específica.
+
+## Como o treino usa alta e baixa qualidade
+
+Cada screenshot/material elegível é tratado como referência HR. A cada época, o pipeline gera uma entrada LR alinhada por reamostragem, blur, ruído e variação de cor. Assim temos pares sintéticos (LR derivada, HR original), sem fingir que as imagens são capturas emparelhadas do mesmo jogo/frame. Texturas PBR aumentam variedade de padrões de superfície, mas não substituem cenas de jogo completas nem ensinam geometria, sombras dinâmicas ou movimento.
+
+Treino recomendado para começar, após revisar o dataset e preencher as anotações de HUD:
 
 ~~~powershell
-python -m aiu1.training.train --data-dir "D:\AIU1-Dataset\train" --output-dir "runs\first" --epochs 20
+python -m aiu1.training.train --data-dir datasets/aiu1 --output-dir runs/aiu1-materials --epochs 20 --batch-size 2 --patch-size 192 --device cpu --hud-weight 4
 ~~~
 
-O carregador reconhece JPEG/JFIF, PNG, WebP e BMP. As imagens são tratadas como referências HR e degradadas durante o treino. Screenshots não são pares HR/LR capturados de um mesmo frame e não são ground truth perfeito.
+Em GPU NVIDIA CUDA, use --device cuda e AMP pode ser ativado automaticamente. RX 560 não é CUDA; por isso este comando usa CPU, a menos que exista um backend PyTorch compatível instalado e integrado. Não prometemos aceleração DirectML no treinamento atual. Um dataset de algumas dezenas de referências é adequado para smoke test/ajuste inicial, não para alegar um modelo universal ou alta qualidade de produção. Faça mais ciclos com datasets licenciados maiores e screenshots reais adicionais.
 
-Para retomar:
+O treino agrupa todas as imagens de cada ZIP e cada screenshot no mesmo lado da divisão treino/validação, para reduzir vazamento de variantes quase idênticas. Os arquivos latest.pt, best.pt e metrics.jsonl são produzidos localmente.
+
+## Inferência e exportação
 
 ~~~powershell
-python -m aiu1.training.train --data-dir "D:\AIU1-Dataset\train" --output-dir "runs\first" --resume "runs\first\latest.pt"
+python -m aiu1.inference.image --checkpoint runs/aiu1-materials/best.pt --input frame.png --output output-1080p.png --mode Qualidade --power Alta
+python -m aiu1.inference.export_onnx --checkpoint runs/aiu1-materials/best.pt --output-dir exported
 ~~~
 
-## Inferência em imagem
+A inferência de imagem é ferramenta de validação, não captura nem intercepta jogos.
 
-Depois de existir um checkpoint treinado:
+## Núcleo nativo e limitações
 
-~~~powershell
-python -m aiu1.inference.image --checkpoint runs/first/best.pt --input frame.png --output output-1080p.png --mode Qualidade --power Alta
-~~~
+A pasta native/ fornece enumeração de GPUs/janelas, Windows.Graphics.Capture e um wrapper ONNX Runtime opcional. O caminho ONNX de diagnóstico valida um modelo e executa uma inferência sintética. O build CI padrão usa um stub sem runtime terceiro.
 
-A inferência em arquivo é uma ferramenta de validação. Ela não captura nem intercepta um jogo.
-
-## Exportação ONNX
-
-~~~powershell
-pip install onnx onnxscript
-python -m aiu1.inference.export_onnx --checkpoint runs/first/best.pt --output-dir exported
-~~~
-
-A exportação gera um grafo para cada combinação de perfil e potência. Cada artefato ainda precisa passar por validação em ONNX Runtime nos providers efetivamente suportados pela máquina.
-
-## Catálogo de materiais
-
-- assets/catalog.json registra caminhos, tamanhos e Git blob SHA dos 22 JFIF e 14 ZIP já presentes na branch base.
-- As 22 imagens foram abertas e inspecionadas visualmente. São screenshots de jogos com ambientes naturais, vegetação, terreno, cenas urbanas, movimento e HUDs.
-- Os ZIPs são fontes de materiais (casca, folhagem, grama, folhas, solo, madeira, azulejos e cenas Blender conforme os nomes). Os conteúdos internos não são extraídos nem tratados automaticamente como pares de treino.
-- Os originais não são alterados.
-
-Para um inventário local com dimensões, SHA-256 e inspeção da tabela central dos ZIPs:
-
-~~~powershell
-python tools/index_assets.py --root "Imagens e modelos pra IA" --output assets/local-catalog.json
-~~~
-
-A ferramenta apenas lê os recursos; extração de ZIP é deliberadamente explícita e não automática.
-
-## Núcleo nativo Windows
-
-A pasta \`native/\` contém a primeira camada C++20 compilável:
-- enumeração DXGI de GPUs AMD/NVIDIA/Intel e tentativa real de criação de dispositivo D3D11;
-- enumeração Win32 de janelas candidatas, com título, PID e dimensão cliente;
-- perfis fixos e fila limitada que descarta o quadro pendente mais antigo sob pressão;
-- CMake e testes CTest.
-
-Compilação com Visual Studio:
-
-~~~powershell
-cmake -S native -B build/native -A x64
-cmake --build build/native --config Release --parallel
-ctest --test-dir build/native -C Release --output-on-failure
-.\build\native\Release\aiu1_diagnostics.exe
-~~~
-
-Esse diagnóstico não captura a janela nem executa inferência. Windows.Graphics.Capture, Desktop Duplication e integração do modelo ainda estão pendentes.
+Ainda faltam: compilar o pacote ONNX Runtime/DirectML real, conectar captura → conversão de textura → inferência em cada quadro → swap chain de apresentação, GPU-resident/zero-copy, reconstrução temporal, proteção HUD em tempo real, interface Qt/QML integrada e testes de FPS/latência em GPU física. O wrapper de inferência atual ainda usa tensores CPU-backed.
 
 ## Testes
 
 ~~~powershell
-pip install -r requirements-train.txt
 python -m pytest -q
 ~~~
-
-O CI instala PyTorch CPU no runner Windows e executa os testes do modelo, degradação, dataset e loss.
