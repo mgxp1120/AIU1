@@ -9,7 +9,12 @@
 int main() {
     using namespace aiu1;
     static_assert(kResolutionProfiles.size() == 3);
-#if !defined(AIU1_HAS_ONNXRUNTIME)
+#if defined(AIU1_HAS_ONNXRUNTIME)
+    assert(OnnxRuntimeEngine::is_compiled());
+    const auto providers = OnnxRuntimeEngine::available_providers();
+    assert(!providers.empty());
+    assert(!OnnxRuntimeEngine{}.model_info().has_value());
+#else
     assert(!OnnxRuntimeEngine::is_compiled());
     assert(OnnxRuntimeEngine::available_providers().empty());
     assert(!OnnxRuntimeEngine{}.model_info().has_value());

@@ -41,7 +41,7 @@ if(AIU1_ENABLE_ONNXRUNTIME)
     find_file(AIU1_ORT_DLL onnxruntime.dll
         HINTS "${AIU1_ORT_ROOT}/runtimes/win-x64/native" "${AIU1_ORT_ROOT}/build/native" REQUIRED)
     target_include_directories(aiu1_native_core PRIVATE "${AIU1_ORT_INCLUDE_DIR}")
-    target_compile_definitions(aiu1_native_core PRIVATE AIU1_HAS_ONNXRUNTIME=1)
+    target_compile_definitions(aiu1_native_core PUBLIC AIU1_HAS_ONNXRUNTIME=1)
     target_link_libraries(aiu1_native_core PRIVATE "${AIU1_ORT_LIBRARY}")
 
     # DirectML's EP and supporting native libraries may be separate DLLs.
