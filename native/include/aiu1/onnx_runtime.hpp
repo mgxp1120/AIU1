@@ -15,7 +15,7 @@ struct OnnxModelInfo final {
 };
 class OnnxRuntimeEngine final {
 public:
-    OnnxRuntimeEngine() = default;
+    OnnxRuntimeEngine();
     ~OnnxRuntimeEngine();
     OnnxRuntimeEngine(const OnnxRuntimeEngine&) = delete;
     OnnxRuntimeEngine& operator=(const OnnxRuntimeEngine&) = delete;

@@ -17,6 +17,7 @@ public:
     OnnxModelInfo model;
 };
 #endif
+OnnxRuntimeEngine::OnnxRuntimeEngine() = default;
 OnnxRuntimeEngine::~OnnxRuntimeEngine() = default;
 bool OnnxRuntimeEngine::is_compiled() noexcept {
 #if defined(AIU1_HAS_ONNXRUNTIME)
