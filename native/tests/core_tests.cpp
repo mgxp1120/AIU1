@@ -2,6 +2,7 @@
 #include "aiu1/frame_queue.hpp"
 #include "aiu1/onnx_runtime.hpp"
 #include "aiu1/tensor_contract.hpp"
+#include "aiu1/temporal_reconstructor.hpp"
 #include <cassert>
 #include <iostream>
 #include <stdexcept>
@@ -68,6 +69,33 @@ int main() {
     assert(queue.is_closed() && !queue.push(5));
     const auto last = queue.wait_pop();
     assert(last && *last == 4 && !queue.wait_pop());
+    {
+        constexpr int iw = 32, ih = 24, ow = 64, oh = 48;
+        const std::size_t ip = static_cast<std::size_t>(iw) * ih;
+        const std::size_t op = static_cast<std::size_t>(ow) * oh;
+        std::vector<float> frame(ip * 3u, 0.0f);
+        for (int y = 0; y < ih; ++y) for (int x = 0; x < iw; ++x) {
+            const auto p = static_cast<std::size_t>(y) * iw + x;
+            const float value = ((x / 4 + y / 4) % 2) ? 0.8f : 0.2f;
+            frame[p] = frame[ip + p] = frame[ip * 2u + p] = value;
+        }
+        std::vector<float> first_output(op * 3u, 0.4f);
+        TemporalReconstructor temporal;
+        const auto first = temporal.process(frame.data(), iw, ih, first_output, ow, oh);
+        assert(!first.history_used);
+        std::vector<float> next(op * 3u, 0.6f);
+        const auto stable = temporal.process(frame.data(), iw, ih, next, ow, oh);
+        assert(stable.history_used);
+        assert(stable.mean_confidence > 0.5);
+        assert(next[op / 2] < 0.6f);
+        std::fill(frame.begin(), frame.end(), 1.0f);
+        std::vector<float> cut(op * 3u, 0.9f);
+        const auto changed = temporal.process(frame.data(), iw, ih, cut, ow, oh);
+        assert(changed.scene_cut);
+        assert(!changed.history_used);
+        assert(cut[op / 2] == 0.9f);
+        temporal.reset();
+    }
     std::cout << "AIU1 native core tests passed.\n";
     return 0;
 }
