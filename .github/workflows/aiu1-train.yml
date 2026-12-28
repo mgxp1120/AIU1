@@ -8,7 +8,8 @@ on:
     paths:
       - ".github/workflows/aiu1-train.yml"
       - "aiu1/models/**"
-      - "aiu1/data/**"\n      - "aiu1/config.py"
+      - "aiu1/data/**"
+      - "aiu1/config.py"
       - "aiu1/training/**"
       - "aiu1/inference/**"
       - "tools/prepare_training_data.py"
