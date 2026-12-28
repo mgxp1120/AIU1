@@ -1,7 +1,7 @@
 """AIU1 SR network with learned 2x/3x sub-pixel reconstruction heads.
 
-Most feature extraction happens at source resolution. Pixel-shuffle heads
-synthesize high-frequency RGB detail before resizing to the exact target mode.
+Feature extraction remains at source resolution. ICNR-style phase initialization
+reduces periodic PixelShuffle artifacts; only the final RGB residual is expanded.
 """
 from __future__ import annotations
 import torch
@@ -77,17 +77,25 @@ def _refine_head(channels: int, subpixel_channels: int) -> nn.Sequential:
     )
 
 
-def _initialize_residual_projection(head: nn.Sequential) -> None:
-    # Small but nonzero projections preserve a near-bicubic initial output
-    # while allowing gradients to reach the feature trunk from the first step.
+def _initialize_residual_projection(head: nn.Sequential, factor: int) -> None:
+    """ICNR phase tying: same small RGB projection for each shuffle phase."""
     final = head[-1]
-    if isinstance(final, nn.Conv2d):
-        nn.init.normal_(final.weight, mean=0.0, std=1e-3)
-        nn.init.zeros_(final.bias)
+    if not isinstance(final, nn.Conv2d):
+        raise TypeError("Subpixel head must end with a Conv2d projection.")
+    phase_count = factor * factor
+    if final.out_channels != 3 * phase_count:
+        raise ValueError("Subpixel projection channels do not match its PixelShuffle factor.")
+    with torch.no_grad():
+        base_weight = torch.empty_like(final.weight[:3])
+        nn.init.normal_(base_weight, mean=0.0, std=1e-3)
+        final.weight.copy_(base_weight.repeat_interleave(phase_count, dim=0))
+        if final.bias is not None:
+            base_bias = torch.zeros_like(final.bias[:3])
+            final.bias.copy_(base_bias.repeat_interleave(phase_count, dim=0))
 
 
 class AIU1Net(nn.Module):
-    """Compact SR backbone with actual learned 2x and 3x pixel-shuffle detail."""
+    """Compact SR backbone with learned 2x/3x PixelShuffle residual branches."""
 
     def __init__(self, channels: int = 24, blocks: int = 6) -> None:
         super().__init__()
@@ -98,16 +106,14 @@ class AIU1Net(nn.Module):
             EfficientResidualBlock(channels) for _ in range(blocks)
         )
         self.body_tail = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
-
         self.reconstruction2 = _subpixel_head(channels, 2)
         self.reconstruction3 = _subpixel_head(channels, 3)
         self.max_refine2 = _refine_head(channels, 12)
         self.max_refine3 = _refine_head(channels, 27)
-        for head in (
-            self.reconstruction2, self.reconstruction3,
-            self.max_refine2, self.max_refine3,
-        ):
-            _initialize_residual_projection(head)
+        _initialize_residual_projection(self.reconstruction2, 2)
+        _initialize_residual_projection(self.max_refine2, 2)
+        _initialize_residual_projection(self.reconstruction3, 3)
+        _initialize_residual_projection(self.max_refine3, 3)
 
     def forward(
         self,
@@ -129,7 +135,9 @@ class AIU1Net(nn.Module):
             return base
 
         scale = max(output_size[0] / x.shape[-2], output_size[1] / x.shape[-1])
-        factor = 2 if scale <= 2.0 else 3
+        # 854→1920 is ≈2.248x; using a 3x head there would create a
+        # 1440p residual just to downsample it to 1080p.
+        factor = 2 if scale <= 2.25 else 3
         features = self.stem(x)
         for block in self.blocks[:ACTIVE_BLOCKS[power]]:
             features = block(features)

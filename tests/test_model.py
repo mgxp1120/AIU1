@@ -44,13 +44,40 @@ def test_subpixel_heads_create_high_resolution_samples():
     model.max_refine3.register_forward_hook(record("refine"))
     source = torch.rand(1, 3, 24, 32)
     with torch.inference_mode():
-        two = model(source, (48, 64), "Alta")
-        three = model(source, (54, 72), "Máxima")
-    assert tuple(two.shape) == (1, 3, 48, 64)
-    assert tuple(three.shape) == (1, 3, 54, 72)
+        two = model(source, (54, 72), "Alta")
+        three = model(source, (72, 96), "Máxima")
+    assert tuple(two.shape) == (1, 3, 54, 72)
+    assert tuple(three.shape) == (1, 3, 72, 96)
     assert seen["two"] == (1, 12, 24, 32)
     assert seen["three"] == (1, 27, 24, 32)
     assert seen["refine"] == (1, 27, 24, 32)
+
+
+def test_854_profile_uses_2x_head_then_resizes_instead_of_3x_overdraw():
+    model = AIU1Net(channels=8).eval()
+    seen = {}
+    model.reconstruction2.register_forward_hook(
+        lambda _module, _inputs, output: seen.setdefault("two", tuple(output.shape)) and None
+    )
+    source = torch.rand(1, 3, 480, 854)
+    with torch.inference_mode():
+        output = model(source, (1080, 1920), "Alta")
+    assert tuple(output.shape) == (1, 3, 1080, 1920)
+    assert seen["two"] == (1, 12, 480, 854)
+
+
+def test_icnr_initialization_ties_subpixel_phases():
+    model = AIU1Net(channels=8)
+    for head, factor in (
+        (model.reconstruction2, 2), (model.max_refine2, 2),
+        (model.reconstruction3, 3), (model.max_refine3, 3),
+    ):
+        projection = head[-1]
+        phase_count = factor * factor
+        weights = projection.weight.detach().view(3, phase_count, *projection.weight.shape[1:])
+        biases = projection.bias.detach().view(3, phase_count)
+        assert torch.allclose(weights, weights[:, :1].expand_as(weights))
+        assert torch.allclose(biases, biases[:, :1].expand_as(biases))
 
 
 def test_three_real_resolution_profiles_produce_1080p():

@@ -1,21 +1,31 @@
-"""Pixel, structural and gradient losses with optional HUD-region weighting."""
+"""Pixel, structural, gradient and Laplacian losses with optional HUD weighting."""
 from __future__ import annotations
 import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
+
 class AIU1Loss(nn.Module):
-    def __init__(self, charbonnier_weight: float = 1.0, ssim_weight: float = 0.08,
-                 edge_weight: float = 0.05, epsilon: float = 1e-3) -> None:
+    def __init__(
+        self,
+        charbonnier_weight: float = 1.0,
+        ssim_weight: float = 0.08,
+        edge_weight: float = 0.05,
+        laplacian_weight: float = 0.025,
+        epsilon: float = 1e-3,
+    ) -> None:
         super().__init__()
         self.charbonnier_weight = charbonnier_weight
         self.ssim_weight = ssim_weight
         self.edge_weight = edge_weight
+        self.laplacian_weight = laplacian_weight
         self.epsilon = epsilon
         sobel_x = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=torch.float32) / 8.0
         sobel_y = sobel_x.t().contiguous()
+        laplacian = torch.tensor([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=torch.float32) / 4.0
         self.register_buffer("sobel_x", sobel_x.view(1, 1, 3, 3))
         self.register_buffer("sobel_y", sobel_y.view(1, 1, 3, 3))
+        self.register_buffer("laplacian", laplacian.view(1, 1, 3, 3))
 
     @staticmethod
     def _weighted_mean(values: Tensor, weights: Tensor | None) -> Tensor:
@@ -47,8 +57,20 @@ class AIU1Loss(nn.Module):
         tx, ty = F.conv2d(target_gray, self.sobel_x, padding=1), F.conv2d(target_gray, self.sobel_y, padding=1)
         return (px - tx).abs() + (py - ty).abs()
 
-    def forward(self, pred: Tensor, target: Tensor, pixel_weights: Tensor | None = None,
-                hud_weight: float = 4.0) -> Tensor:
+    def _laplacian_loss_map(self, pred: Tensor, target: Tensor) -> Tensor:
+        channels = pred.shape[1]
+        kernel = self.laplacian.expand(channels, 1, 3, 3).contiguous()
+        pred_high = F.conv2d(pred, kernel, padding=1, groups=channels)
+        target_high = F.conv2d(target, kernel, padding=1, groups=channels)
+        return (pred_high - target_high).abs().mean(dim=1, keepdim=True)
+
+    def forward(
+        self,
+        pred: Tensor,
+        target: Tensor,
+        pixel_weights: Tensor | None = None,
+        hud_weight: float = 4.0,
+    ) -> Tensor:
         if pred.shape != target.shape:
             raise ValueError("Prediction and target shapes must match.")
         if hud_weight < 1.0:
@@ -58,7 +80,14 @@ class AIU1Loss(nn.Module):
         charbonnier = self._weighted_mean(torch.sqrt((pred - target).square() + self.epsilon**2), pixel_weights)
         ssim = self._weighted_mean(self._ssim_loss_map(pred, target), pixel_weights)
         edge = self._weighted_mean(self._edge_loss_map(pred, target), pixel_weights)
-        return self.charbonnier_weight * charbonnier + self.ssim_weight * ssim + self.edge_weight * edge
+        laplacian = self._weighted_mean(self._laplacian_loss_map(pred, target), pixel_weights)
+        return (
+            self.charbonnier_weight * charbonnier
+            + self.ssim_weight * ssim
+            + self.edge_weight * edge
+            + self.laplacian_weight * laplacian
+        )
+
 
 @torch.no_grad()
 def psnr(pred: Tensor, target: Tensor) -> float:
@@ -66,6 +95,7 @@ def psnr(pred: Tensor, target: Tensor) -> float:
     if mse <= 1e-12:
         return float("inf")
     return 10.0 * torch.log10(torch.tensor(1.0 / mse)).item()
+
 
 @torch.no_grad()
 def ssim_score(pred: Tensor, target: Tensor) -> float:
