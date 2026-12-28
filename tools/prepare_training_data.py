@@ -36,10 +36,21 @@ def safe_archive_name(name: str) -> bool:
     path = PurePosixPath(name.replace(chr(92), "/"))
     return not path.is_absolute() and ".." not in path.parts and not name.startswith(("/", chr(92)))
 
-def is_color_map(name: str, include_ambiguous: bool) -> bool:
+def is_color_map(name: str, include_ambiguous: bool, archive_name: str = "") -> bool:
+    # Data maps always win the exclusion rule, even inside a whitelisted pack.
     if EXCLUDED_MAP.search(name):
         return False
-    return bool(COLOR_MAP.search(name)) or include_ambiguous
+    if COLOR_MAP.search(name):
+        return True
+    if archive_name == "SBS_-_Tiny_Texture_Pack_2_-_512x512.zip":
+        parts = {part.lower() for part in PurePosixPath(name.replace(chr(92), "/")).parts}
+        # This archive stores plain RGB surface textures without Color/Albedo
+        # suffixes. Only the four material folders are allowed; the archive's
+        # Elements/Metal/Plaster/Stone names are folder categories, not PBR
+        # channel semantics such as Metalness or Roughness.
+        if parts.intersection({"elements", "metal", "plaster", "stone"}):
+            return True
+    return include_ambiguous
 
 
 # This particular pack contains plain RGB material swatches in category
