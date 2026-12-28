@@ -76,40 +76,51 @@ bool AppController::captureIntegrated() const noexcept { return false; }
 void AppController::setSelectedResolution(const QString& value) {
     if (resolutionModes().contains(value) && selected_resolution_ != value) {
         selected_resolution_ = value;
+        invalidate_model(QStringLiteral("Resolução alterada. Selecione e valide o ONNX correspondente."));
         emit settingsChanged();
     }
 }
 void AppController::setSelectedPower(const QString& value) {
     if (powerLevels().contains(value) && selected_power_ != value) {
         selected_power_ = value;
+        invalidate_model(QStringLiteral("Potência alterada. Selecione e valide o ONNX correspondente."));
         emit settingsChanged();
     }
 }
 void AppController::setSelectedBackend(const QString& value) {
     if (backendOptions().contains(value) && selected_backend_ != value) {
         selected_backend_ = value;
+        invalidate_model(QStringLiteral("Backend alterado. Valide novamente o modelo para aplicar o novo runtime."));
         emit settingsChanged();
     }
 }
 void AppController::setSelectedAdapterIndex(int value) {
     if (value >= 0 && value < gpu_adapters_.size() && selected_adapter_index_ != value) {
         selected_adapter_index_ = value;
+        invalidate_model(QStringLiteral("Adaptador gráfico alterado. Valide novamente o modelo."));
         emit settingsChanged();
     }
 }
 void AppController::setModelPath(const QString& value) {
     if (model_path_ == value) return;
     model_path_ = value;
-    model_engine_.reset();
-    model_validated_ = false;
-    model_status_ = QStringLiteral("Caminho alterado. Valide o novo arquivo ONNX.");
+    invalidate_model(QStringLiteral("Caminho alterado. Valide o novo arquivo ONNX."));
     emit modelPathChanged();
-    emit modelStatusChanged();
 }
 void AppController::setDatasetPath(const QString& value) {
     if (dataset_path_ == value) return;
     dataset_path_ = value;
     emit datasetPathChanged();
+}
+
+void AppController::invalidate_model(const QString& reason) {
+    model_engine_.reset();
+    model_validated_ = false;
+    model_status_ = reason;
+    preview_image_url_.clear();
+    preview_status_ = QStringLiteral("Configuração alterada. Valide o ONNX e gere uma nova prévia.");
+    emit modelStatusChanged();
+    emit previewChanged();
 }
 void AppController::setPreviewInputPath(const QString& value) {
     if (preview_input_path_ == value) return;
