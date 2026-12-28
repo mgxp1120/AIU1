@@ -1,7 +1,7 @@
 #include "aiu1/gpu_device.hpp"
 
 #include <array>
-#include <limits>
+#include <utility>
 
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -53,8 +53,7 @@ bool create_d3d11_device(
         &selected_level,
         context.GetAddressOf());
 
-    // Windows 7-era runtimes may reject the 11.1 enum with E_INVALIDARG.
-    // Retry at 11.0 rather than marking an otherwise capable adapter failed.
+    // Older runtimes may reject the 11.1 enum with E_INVALIDARG.
     if (status == E_INVALIDARG) {
         constexpr D3D_FEATURE_LEVEL fallback = D3D_FEATURE_LEVEL_11_0;
         status = D3D11CreateDevice(
