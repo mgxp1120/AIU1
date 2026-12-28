@@ -19,6 +19,9 @@ class AppController final : public QObject {
     Q_PROPERTY(int selectedAdapterIndex READ selectedAdapterIndex WRITE setSelectedAdapterIndex NOTIFY settingsChanged)
     Q_PROPERTY(QString modelPath READ modelPath WRITE setModelPath NOTIFY modelPathChanged)
     Q_PROPERTY(QString datasetPath READ datasetPath WRITE setDatasetPath NOTIFY datasetPathChanged)
+    Q_PROPERTY(QString previewInputPath READ previewInputPath WRITE setPreviewInputPath NOTIFY previewChanged)
+    Q_PROPERTY(QString previewImageUrl READ previewImageUrl NOTIFY previewChanged)
+    Q_PROPERTY(QString previewStatus READ previewStatus NOTIFY previewChanged)
     Q_PROPERTY(QString gpuSummary READ gpuSummary NOTIFY diagnosticsChanged)
     Q_PROPERTY(QString runtimeStatus READ runtimeStatus NOTIFY diagnosticsChanged)
     Q_PROPERTY(QString captureStatus READ captureStatus CONSTANT)
@@ -38,6 +41,9 @@ public:
     int selectedAdapterIndex() const;
     QString modelPath() const;
     QString datasetPath() const;
+    QString previewInputPath() const;
+    QString previewImageUrl() const;
+    QString previewStatus() const;
     QString gpuSummary() const;
     QString runtimeStatus() const;
     QString captureStatus() const;
@@ -50,14 +56,17 @@ public:
     void setSelectedAdapterIndex(int value);
     void setModelPath(const QString& value);
     void setDatasetPath(const QString& value);
+    void setPreviewInputPath(const QString& value);
     Q_INVOKABLE void refreshDiagnostics();
     Q_INVOKABLE void validateModel();
     Q_INVOKABLE void openDatasetFolder();
+    Q_INVOKABLE void runStillPreview();
 signals:
     void diagnosticsChanged();
     void settingsChanged();
     void modelPathChanged();
     void datasetPathChanged();
+    void previewChanged();
     void modelStatusChanged();
 private:
     QStringList gpu_adapters_;
@@ -69,6 +78,10 @@ private:
     int selected_adapter_index_{0};
     QString model_path_;
     QString dataset_path_;
+    QString preview_input_path_;
+    QString preview_image_url_;
+    QString preview_status_{QStringLiteral("Escolha uma imagem e valide um modelo ONNX para gerar uma prévia estática.")};
+    std::uint64_t preview_generation_{0};
     QString gpu_summary_{QStringLiteral("Diagnóstico ainda não executado.")};
     QString runtime_status_;
     QString model_status_{QStringLiteral("Nenhum modelo validado nesta sessão.")};

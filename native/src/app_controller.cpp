@@ -7,8 +7,13 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QImage>
+#include <QStandardPaths>
 #include <QUrl>
 #include <exception>
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -53,6 +58,9 @@ QString AppController::selectedBackend() const { return selected_backend_; }
 int AppController::selectedAdapterIndex() const { return selected_adapter_index_; }
 QString AppController::modelPath() const { return model_path_; }
 QString AppController::datasetPath() const { return dataset_path_; }
+QString AppController::previewInputPath() const { return preview_input_path_; }
+QString AppController::previewImageUrl() const { return preview_image_url_; }
+QString AppController::previewStatus() const { return preview_status_; }
 QString AppController::gpuSummary() const { return gpu_summary_; }
 QString AppController::runtimeStatus() const { return runtime_status_; }
 QString AppController::captureStatus() const {
@@ -99,6 +107,12 @@ void AppController::setDatasetPath(const QString& value) {
     if (dataset_path_ == value) return;
     dataset_path_ = value;
     emit datasetPathChanged();
+}
+void AppController::setPreviewInputPath(const QString& value) {
+    if (preview_input_path_ == value) return;
+    preview_input_path_ = value;
+    preview_status_ = QStringLiteral("Imagem selecionada. Valide o modelo e gere a prévia.");
+    emit previewChanged();
 }
 
 void AppController::refreshDiagnostics() {
@@ -203,5 +217,129 @@ void AppController::validateModel() {
 void AppController::openDatasetFolder() {
     if (!QDir(dataset_path_).exists()) QDir().mkpath(dataset_path_);
     QDesktopServices::openUrl(QUrl::fromLocalFile(dataset_path_));
+}
+
+void AppController::runStillPreview() {
+    if (!model_validated_ || !model_engine_ || !model_engine_->is_ready()) {
+        preview_status_ = QStringLiteral("Valide primeiro um modelo ONNX.");
+        emit previewChanged();
+        return;
+    }
+    const QFileInfo source_info(preview_input_path_);
+    if (preview_input_path_.trimmed().isEmpty() || !source_info.isFile()) {
+        preview_status_ = QStringLiteral("Selecione uma imagem existente (PNG, JPG ou BMP).");
+        emit previewChanged();
+        return;
+    }
+
+    try {
+        const auto info = model_engine_->model_info();
+        if (!info.has_value() || info->input_shape.size() != 4) {
+            throw std::runtime_error("O modelo não fornece um tensor de entrada NCHW válido.");
+        }
+
+        int profile_width = 1280;
+        int profile_height = 720;
+        if (selected_resolution_ == QStringLiteral("Equilibrado")) {
+            profile_width = 960;
+            profile_height = 540;
+        } else if (selected_resolution_ == QStringLiteral("Desempenho")) {
+            profile_width = 854;
+            profile_height = 480;
+        }
+
+        auto input_shape = info->input_shape;
+        if (input_shape[0] == -1) input_shape[0] = 1;
+        if (input_shape[1] == -1) input_shape[1] = 3;
+        if (input_shape[2] == -1) input_shape[2] = profile_height;
+        if (input_shape[3] == -1) input_shape[3] = profile_width;
+        if (input_shape[0] != 1 || input_shape[1] != 3 ||
+            input_shape[2] != profile_height || input_shape[3] != profile_width) {
+            throw std::runtime_error(
+                "O ONNX selecionado não corresponde ao perfil de entrada escolhido. "
+                "Selecione o arquivo exportado para esta resolução.");
+        }
+
+        QImage source_image(preview_input_path_);
+        if (source_image.isNull()) {
+            throw std::runtime_error("Não foi possível abrir a imagem selecionada.");
+        }
+        QImage prepared = source_image.convertToFormat(QImage::Format_RGB888)
+            .scaled(profile_width, profile_height, Qt::KeepAspectRatioByExpanding,
+                    Qt::SmoothTransformation);
+        const int crop_x = (prepared.width() - profile_width) / 2;
+        const int crop_y = (prepared.height() - profile_height) / 2;
+        prepared = prepared.copy(crop_x, crop_y, profile_width, profile_height)
+            .convertToFormat(QImage::Format_RGB888);
+
+        const std::size_t plane_size =
+            static_cast<std::size_t>(profile_width) * static_cast<std::size_t>(profile_height);
+        std::vector<float> input(plane_size * 3u);
+        for (int y = 0; y < profile_height; ++y) {
+            const auto* row = prepared.constScanLine(y);
+            for (int x = 0; x < profile_width; ++x) {
+                const std::size_t pixel = static_cast<std::size_t>(y) *
+                    static_cast<std::size_t>(profile_width) + static_cast<std::size_t>(x);
+                const std::size_t offset = static_cast<std::size_t>(x) * 3u;
+                input[pixel] = static_cast<float>(row[offset]) / 255.0f;
+                input[plane_size + pixel] = static_cast<float>(row[offset + 1u]) / 255.0f;
+                input[plane_size * 2u + pixel] = static_cast<float>(row[offset + 2u]) / 255.0f;
+            }
+        }
+
+        QElapsedTimer timer;
+        timer.start();
+        const auto output = model_engine_->run(input.data(), input.size(), input_shape);
+        const double elapsed_ms = static_cast<double>(timer.nsecsElapsed()) / 1'000'000.0;
+        if (output.shape.size() != 4 || output.shape[0] != 1 || output.shape[1] != 3 ||
+            output.shape[2] <= 0 || output.shape[3] <= 0) {
+            throw std::runtime_error("O modelo retornou uma saída fora do formato RGB NCHW.");
+        }
+        const int output_height = static_cast<int>(output.shape[2]);
+        const int output_width = static_cast<int>(output.shape[3]);
+        const std::size_t output_plane =
+            static_cast<std::size_t>(output_width) * static_cast<std::size_t>(output_height);
+        if (output.values.size() != output_plane * 3u) {
+            throw std::runtime_error("O tamanho do tensor de saída não corresponde às dimensões declaradas.");
+        }
+
+        QImage rendered(output_width, output_height, QImage::Format_RGB888);
+        if (rendered.isNull()) throw std::runtime_error("Não foi possível alocar a imagem de saída.");
+        for (int y = 0; y < output_height; ++y) {
+            auto* row = rendered.scanLine(y);
+            for (int x = 0; x < output_width; ++x) {
+                const std::size_t pixel = static_cast<std::size_t>(y) *
+                    static_cast<std::size_t>(output_width) + static_cast<std::size_t>(x);
+                const auto to_byte = [](float value) -> uchar {
+                    const float normalized = std::clamp(value, 0.0f, 1.0f);
+                    return static_cast<uchar>(std::lround(normalized * 255.0f));
+                };
+                const std::size_t offset = static_cast<std::size_t>(x) * 3u;
+                row[offset] = to_byte(output.values[pixel]);
+                row[offset + 1u] = to_byte(output.values[output_plane + pixel]);
+                row[offset + 2u] = to_byte(output.values[output_plane * 2u + pixel]);
+            }
+        }
+
+        const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        if (cache_root.isEmpty()) throw std::runtime_error("O Windows não retornou uma pasta de cache para a prévia.");
+        const QString preview_dir = QDir(cache_root).filePath(QStringLiteral("previews"));
+        if (!QDir().mkpath(preview_dir)) throw std::runtime_error("Não foi possível criar a pasta da prévia.");
+        const QString output_path = QDir(preview_dir).filePath(
+            QStringLiteral("aiu1_preview_%1.png").arg(++preview_generation_));
+        if (!rendered.save(output_path, "PNG")) {
+            throw std::runtime_error("Não foi possível salvar a imagem reconstruída.");
+        }
+
+        preview_image_url_ = QUrl::fromLocalFile(output_path).toString();
+        preview_status_ = QStringLiteral("Prévia concluída · %1 · %2 ms · %3×%4")
+            .arg(QString::fromStdString(model_engine_->active_backend()))
+            .arg(elapsed_ms, 0, 'f', 2)
+            .arg(output_width)
+            .arg(output_height);
+    } catch (const std::exception& error) {
+        preview_status_ = QStringLiteral("Falha na prévia: %1").arg(QString::fromUtf8(error.what()));
+    }
+    emit previewChanged();
 }
 } // namespace aiu1

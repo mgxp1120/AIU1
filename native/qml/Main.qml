@@ -21,6 +21,14 @@ ApplicationWindow {
         onAccepted: aiu1.modelPath = selectedFile.toLocalFile()
     }
 
+    FileDialog {
+        id: previewPicker
+        title: "Selecionar imagem para reconstrução"
+        nameFilters: ["Imagens (*.png *.jpg *.jpeg *.bmp *.webp)"]
+        fileMode: FileDialog.OpenFile
+        onAccepted: aiu1.previewInputPath = selectedFile.toLocalFile()
+    }
+
     header: Rectangle {
         height: 76
         color: "#101827"
@@ -224,12 +232,70 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: 285
+                    Layout.fillWidth: true; Layout.preferredHeight: 315
                     radius: 14; color: "#121b2a"; border.color: "#26374f"
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 18; spacing: 9
                         RowLayout {
                             Text { text: "04"; color: "#4f8cff"; font.pixelSize: 11; font.bold: true }
+                            Text { text: "Preview de reconstrução"; color: "#f0f5ff"; font.pixelSize: 16; font.bold: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 7
+                            TextField {
+                                Layout.fillWidth: true
+                                placeholderText: "Escolha uma imagem PNG/JPG"
+                                text: aiu1.previewInputPath
+                                onTextEdited: aiu1.previewInputPath = text
+                                color: "#e2ebfa"
+                                background: Rectangle { radius: 8; color: "#0d1522"; border.color: "#2b3d56" }
+                            }
+                            Button {
+                                text: "Abrir"; onClicked: previewPicker.open()
+                                background: Rectangle { radius: 8; color: "#1a2a43"; border.color: "#314967" }
+                                contentItem: Text { text: parent.text; color: "#dce8fb"; font.pixelSize: 11 }
+                            }
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            enabled: aiu1.modelValidated && aiu1.previewInputPath.length > 0
+                            text: "Reconstruir imagem com o modelo selecionado"
+                            onClicked: aiu1.runStillPreview()
+                            background: Rectangle { radius: 8; color: enabled ? "#2866dd" : "#25344c" }
+                            contentItem: Text { text: parent.text; color: enabled ? "white" : "#7789a3"; font.bold: true; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: aiu1.previewStatus
+                            color: aiu1.previewImageUrl.length > 0 ? "#86d8b2" : "#a0aec3"
+                            font.pixelSize: 10; wrapMode: Text.WordWrap
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
+                            color: "#0d1522"; border.color: "#26374f"; clip: true
+                            Image {
+                                anchors.fill: parent; anchors.margins: 6
+                                source: aiu1.previewImageUrl
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: aiu1.previewImageUrl.length === 0
+                                text: "A imagem reconstruída aparecerá aqui"
+                                color: "#667993"; font.pixelSize: 10
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true; Layout.preferredHeight: 285
+                    radius: 14; color: "#121b2a"; border.color: "#26374f"
+                    ColumnLayout {
+                        anchors.fill: parent; anchors.margins: 18; spacing: 9
+                        RowLayout {
+                            Text { text: "05"; color: "#4f8cff"; font.pixelSize: 11; font.bold: true }
                             Text { text: "Dataset e treino"; color: "#f0f5ff"; font.pixelSize: 16; font.bold: true }
                         }
                         Text { text: "Pasta do dataset local"; color: "#91a2bb"; font.pixelSize: 11 }
