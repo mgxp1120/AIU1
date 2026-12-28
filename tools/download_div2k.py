@@ -94,7 +94,7 @@ def main() -> None:
                 shutil.rmtree(partial_dir, ignore_errors=True)
                 raise RuntimeError(f"No supported images extracted from {archive_name}")
             (partial_dir / ".aiu1-complete").write_text(
-                f"{split}: {count} images\\n", encoding="utf-8"
+                f"{split}: {count} images\n", encoding="utf-8"
             )
             if image_dir.exists():
                 shutil.rmtree(image_dir)
