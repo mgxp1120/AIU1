@@ -91,24 +91,41 @@ void OverlayPresenter::present(HWND target, const float* rgb_planar,
     const std::size_t plane = static_cast<std::size_t>(frame_width) *
                               static_cast<std::size_t>(frame_height);
     const auto to_byte = [](float value) -> std::uint8_t {
-        if (!std::isfinite(value)) value = 0.0f;
-        return static_cast<std::uint8_t>(std::lround(
-            std::clamp(value, 0.0f, 1.0f) * 255.0f));
+        if (!std::isfinite(value)) return 0u;
+        if (value <= 0.0f) return 0u;
+        if (value >= 1.0f) return 255u;
+        return static_cast<std::uint8_t>(value * 255.0f + 0.5f);
     };
-    for (int y = 0; y < height; ++y) {
-        const int source_y = std::min(frame_height - 1,
-            static_cast<int>((static_cast<std::int64_t>(y) * frame_height) / height));
-        for (int x = 0; x < width; ++x) {
-            const int source_x = std::min(frame_width - 1,
-                static_cast<int>((static_cast<std::int64_t>(x) * frame_width) / width));
-            const std::size_t pixel = static_cast<std::size_t>(source_y) *
-                static_cast<std::size_t>(frame_width) + static_cast<std::size_t>(source_x);
-            const std::size_t offset = (static_cast<std::size_t>(y) *
-                static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4u;
-            destination[offset + 0u] = to_byte(rgb_planar[plane * 2u + pixel]);
-            destination[offset + 1u] = to_byte(rgb_planar[plane + pixel]);
-            destination[offset + 2u] = to_byte(rgb_planar[pixel]);
-            destination[offset + 3u] = 255u;
+    if (frame_width == width && frame_height == height) {
+        // Common 1080p case: no resampling and no per-pixel integer division.
+        for (int y = 0; y < height; ++y) {
+            const std::size_t row_base = static_cast<std::size_t>(y) *
+                                         static_cast<std::size_t>(width);
+            for (int x = 0; x < width; ++x) {
+                const std::size_t pixel = row_base + static_cast<std::size_t>(x);
+                const std::size_t offset = pixel * 4u;
+                destination[offset + 0u] = to_byte(rgb_planar[plane * 2u + pixel]);
+                destination[offset + 1u] = to_byte(rgb_planar[plane + pixel]);
+                destination[offset + 2u] = to_byte(rgb_planar[pixel]);
+                destination[offset + 3u] = 255u;
+            }
+        }
+    } else {
+        for (int y = 0; y < height; ++y) {
+            const int source_y = std::min(frame_height - 1,
+                static_cast<int>((static_cast<std::int64_t>(y) * frame_height) / height));
+            for (int x = 0; x < width; ++x) {
+                const int source_x = std::min(frame_width - 1,
+                    static_cast<int>((static_cast<std::int64_t>(x) * frame_width) / width));
+                const std::size_t pixel = static_cast<std::size_t>(source_y) *
+                    static_cast<std::size_t>(frame_width) + static_cast<std::size_t>(source_x);
+                const std::size_t offset = (static_cast<std::size_t>(y) *
+                    static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4u;
+                destination[offset + 0u] = to_byte(rgb_planar[plane * 2u + pixel]);
+                destination[offset + 1u] = to_byte(rgb_planar[plane + pixel]);
+                destination[offset + 2u] = to_byte(rgb_planar[pixel]);
+                destination[offset + 3u] = 255u;
+            }
         }
     }
 
