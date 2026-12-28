@@ -15,8 +15,12 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
+constexpr std::uint32_t kMicrosoftVendorId = 0x1414;
+
 GpuVendor detect_vendor(std::uint32_t vendor_id) noexcept {
     switch (vendor_id) {
+    case kMicrosoftVendorId:
+        return GpuVendor::Software;
     case 0x10DE:
         return GpuVendor::Nvidia;
     case 0x1002:
@@ -59,6 +63,7 @@ bool create_d3d11_device(
 
 const wchar_t* vendor_name(GpuVendor vendor) noexcept {
     switch (vendor) {
+    case GpuVendor::Software: return L"Software (Microsoft)";
     case GpuVendor::Nvidia: return L"NVIDIA";
     case GpuVendor::Amd: return L"AMD";
     case GpuVendor::Intel: return L"Intel";
@@ -92,7 +97,9 @@ std::vector<GpuAdapterInfo> enumerate_gpu_adapters() {
         info.vendor = detect_vendor(desc.VendorId);
         info.dedicated_video_memory_bytes =
             static_cast<std::uint64_t>(desc.DedicatedVideoMemory);
-        info.software_adapter = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+        info.software_adapter =
+            (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 ||
+            desc.VendorId == kMicrosoftVendorId;
 
         if (!info.software_adapter) {
             D3D_FEATURE_LEVEL feature_level{};
