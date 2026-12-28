@@ -103,8 +103,7 @@ public:
             if (!slot.pending) continue;
             BOOL completed = FALSE;
             const HRESULT result = context_->GetData(
-                slot.ready_query.Get(), &completed, sizeof(completed),
-                D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                slot.ready_query.Get(), &completed, sizeof(completed), 0);
             if (FAILED(result)) winrt::check_hresult(result);
             if (result != S_OK || completed == FALSE) continue;
             ready[index] = true;
