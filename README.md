@@ -98,6 +98,25 @@ python tools/index_assets.py --root "Imagens e modelos pra IA" --output assets/l
 
 A ferramenta apenas lê os recursos; extração de ZIP é deliberadamente explícita e não automática.
 
+## Núcleo nativo Windows
+
+A pasta \`native/\` contém a primeira camada C++20 compilável:
+- enumeração DXGI de GPUs AMD/NVIDIA/Intel e tentativa real de criação de dispositivo D3D11;
+- enumeração Win32 de janelas candidatas, com título, PID e dimensão cliente;
+- perfis fixos e fila limitada que descarta o quadro pendente mais antigo sob pressão;
+- CMake e testes CTest.
+
+Compilação com Visual Studio:
+
+~~~powershell
+cmake -S native -B build/native -A x64
+cmake --build build/native --config Release --parallel
+ctest --test-dir build/native -C Release --output-on-failure
+.\build\native\Release\aiu1_diagnostics.exe
+~~~
+
+Esse diagnóstico não captura a janela nem executa inferência. Windows.Graphics.Capture, Desktop Duplication e integração do modelo ainda estão pendentes.
+
 ## Testes
 
 ~~~powershell
