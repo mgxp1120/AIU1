@@ -1,0 +1,63 @@
+#include "aiu1/config.hpp"
+#include "aiu1/gpu_device.hpp"
+
+#include <iomanip>
+#include <iostream>
+
+namespace {
+
+void print_bytes(std::uint64_t bytes) {
+    constexpr double gib = 1024.0 * 1024.0 * 1024.0;
+    std::wcout << std::fixed << std::setprecision(2)
+               << (static_cast<double>(bytes) / gib) << L" GiB";
+}
+
+} // namespace
+
+int wmain() {
+    std::wcout << L"AIU1 native diagnostics 0.1.0\n\n";
+    std::wcout << L"Perfis de resolução (fixos):\n";
+    for (const auto& profile : aiu1::kResolutionProfiles) {
+        std::wcout << L"  " << profile.name << L": "
+                   << profile.input_width << L"x" << profile.input_height
+                   << L" -> " << profile.output_width << L"x" << profile.output_height
+                   << L"\n";
+    }
+
+    std::wcout << L"\nNíveis de potência neural (fixos):\n";
+    for (const auto& profile : aiu1::kPowerProfiles) {
+        std::wcout << L"  " << profile.name
+                   << L": blocos=" << static_cast<unsigned>(profile.active_blocks)
+                   << L", refinamento=" << (profile.use_max_refinement ? L"sim" : L"não")
+                   << L"\n";
+    }
+
+    const auto adapters = aiu1::enumerate_gpu_adapters();
+    std::wcout << L"\nAdaptadores DXGI encontrados: " << adapters.size() << L"\n";
+    for (const auto& adapter : adapters) {
+        std::wcout << L"\n  " << adapter.name << L"\n"
+                   << L"    Fabricante: " << aiu1::vendor_name(adapter.vendor)
+                   << L" (0x" << std::hex << adapter.vendor_id << L")\n"
+                   << std::dec << L"    VRAM dedicada: ";
+        print_bytes(adapter.dedicated_video_memory_bytes);
+        std::wcout << L"\n    Dispositivo D3D11: "
+                   << (adapter.d3d11_device_created ? L"criado" : L"indisponível")
+                   << L"\n";
+        if (adapter.d3d11_device_created) {
+            std::wcout << L"    Feature level: 0x" << std::hex
+                       << adapter.d3d_feature_level << std::dec << L"\n";
+        } else if (!adapter.software_adapter) {
+            std::wcout << L"    HRESULT: 0x" << std::hex
+                       << static_cast<unsigned long>(adapter.d3d11_status)
+                       << std::dec << L"\n";
+        }
+    }
+
+    if (adapters.empty()) {
+        std::wcout << L"\nNenhum adaptador DXGI enumerável. A futura aplicação deverá "
+                      L"oferecer fallback explícito para CPU.\n";
+    }
+    std::wcout << L"\nDiagnóstico concluído. Este executável não captura jogos nem "
+                  L"executa inferência neural.\n";
+    return 0;
+}
