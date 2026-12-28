@@ -16,6 +16,7 @@ RESOLUTION_MODES: dict[str, ResolutionMode] = {
     "Qualidade": ResolutionMode("Qualidade", 1280, 720),
     "Equilibrado": ResolutionMode("Equilibrado", 960, 540),
     "Desempenho": ResolutionMode("Desempenho", 854, 480),
+    "Ultra-desempenho": ResolutionMode("Ultra-desempenho", 640, 360),
 }
 
 POWER_LEVELS: tuple[str, ...] = (
@@ -34,5 +35,5 @@ ACTIVE_BLOCKS: dict[str, int] = {
     "Máxima": 6,
 }
 
-if len(RESOLUTION_MODES) != 3 or len(POWER_LEVELS) != 5:
+if len(RESOLUTION_MODES) != 4 or len(POWER_LEVELS) != 5:
     raise RuntimeError("AIU1 requires exactly three resolution modes and five AI power levels.")
