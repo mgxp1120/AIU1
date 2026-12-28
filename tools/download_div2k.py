@@ -1,0 +1,98 @@
+"""Download the DIV2K high-resolution source images for optional AIU1 training.
+
+DIV2K images are downloaded from the official ETH Zurich dataset host. The
+dataset is provided for research use; review the dataset terms before any
+redistribution or commercial use. Images are never committed to this repo.
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path, PurePosixPath
+
+BASE_URL = "https://data.vision.ee.ethz.ch/cvl/DIV2K/"
+SPLITS = {
+    "train": ("DIV2K_train_HR.zip", "DIV2K_train_HR"),
+    "valid": ("DIV2K_valid_HR.zip", "DIV2K_valid_HR"),
+}
+
+
+def safe_member(name: str) -> bool:
+    path = PurePosixPath(name.replace("\\", "/"))
+    return not path.is_absolute() and ".." not in path.parts
+
+
+def download(url: str, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(target.suffix + ".part")
+    request = urllib.request.Request(url, headers={"User-Agent": "AIU1-dataset-preparer/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+            total = int(response.headers.get("Content-Length", "0"))
+            received = 0
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+                received += len(chunk)
+                if total:
+                    print(f"\\rDownloading {target.name}: {received * 100 / total:5.1f}%", end="", flush=True)
+        if total and received != total:
+            raise IOError(f"Incomplete download: expected {total} bytes, received {received}")
+        temporary.replace(target)
+        print(f"\\nSaved {target} ({received / (1024**3):.2f} GiB)")
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def extract(zip_path: Path, destination: Path) -> int:
+    destination.mkdir(parents=True, exist_ok=True)
+    count = 0
+    with zipfile.ZipFile(zip_path) as archive:
+        bad = archive.testzip()
+        if bad:
+            raise IOError(f"Corrupt ZIP member: {bad}")
+        for info in archive.infolist():
+            if info.is_dir() or not safe_member(info.filename):
+                continue
+            member = PurePosixPath(info.filename.replace("\\", "/"))
+            if member.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+                continue
+            # Flatten one archive root folder, retain only the image basename.
+            target = destination / member.name
+            if target.exists():
+                continue
+            with archive.open(info) as source, target.open("wb") as output:
+                shutil.copyfileobj(source, output, length=1024 * 1024)
+            count += 1
+    return count
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("external/DIV2K"))
+    parser.add_argument("--split", choices=("train", "valid", "both"), default="train")
+    parser.add_argument("--keep-archives", action="store_true")
+    args = parser.parse_args()
+    selected = ("train", "valid") if args.split == "both" else (args.split,)
+    for split in selected:
+        archive_name, folder_name = SPLITS[split]
+        archive_path = args.output / "archives" / archive_name
+        image_dir = args.output / folder_name
+        if not image_dir.is_dir() or not any(image_dir.glob("*")):
+            if not archive_path.is_file():
+                download(BASE_URL + archive_name, archive_path)
+            count = extract(archive_path, image_dir)
+            print(f"Extracted {count} {split} images to {image_dir}")
+        else:
+            print(f"{split} already present: {image_dir}")
+        if not args.keep_archives:
+            archive_path.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()
