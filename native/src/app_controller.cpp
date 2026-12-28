@@ -736,12 +736,14 @@ void AppController::startLiveProcessing() {
                             const QString output_path = QDir(preview_dir).filePath(QStringLiteral("latest.jpg"));
                             rendered.save(output_path, "JPG", 82);
                             const QString image_url = QUrl::fromLocalFile(output_path).toString();
-                            const QString frame_status = QStringLiteral("Frame %1 · %2 · IA %3 ms · temporal %4 · confiança %5% · overlay 1920×1080")
+                            const QString frame_status = QStringLiteral("Frame %1 · %2 · IA %3 ms · temporal %4 · confiança %5% · movimento %6/%7 px · overlay 1920×1080")
                                 .arg(processed).arg(QString::fromStdString(engine.active_backend()))
                                 .arg(inference_ms, 0, 'f', 1)
                                 .arg(temporal_stats.scene_cut ? QStringLiteral("corte de cena") :
                                      (temporal_stats.history_used ? QStringLiteral("ativo") : QStringLiteral("aquecendo")))
-                                .arg(temporal_stats.mean_confidence * 100.0, 0, 'f', 0);
+                                .arg(temporal_stats.mean_confidence * 100.0, 0, 'f', 0)
+                                .arg(temporal_stats.mean_motion_x_pixels, 0, 'f', 1)
+                                .arg(temporal_stats.mean_motion_y_pixels, 0, 'f', 1);
                             QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
                                 preview_image_url_ = image_url;
                                 preview_status_ = frame_status;
