@@ -200,7 +200,8 @@ AppController::AppController(QObject* parent)
 }
 AppController::~AppController() { stopLiveProcessing(); }
 QStringList AppController::resolutionModes() const {
-    return {QStringLiteral("Qualidade"), QStringLiteral("Equilibrado"), QStringLiteral("Desempenho"),\n            QStringLiteral("Ultra-desempenho")};
+    return {QStringLiteral("Qualidade"), QStringLiteral("Equilibrado"),
+            QStringLiteral("Desempenho"), QStringLiteral("Ultra-desempenho")};
 }
 QStringList AppController::powerLevels() const {
     return {QStringLiteral("Desativada"), QStringLiteral("Leve"), QStringLiteral("Equilibrada"),
@@ -440,8 +441,15 @@ void AppController::validateModel() {
         if (input_shape.size() != 4) throw std::runtime_error("O modelo não usa tensor NCHW de quatro dimensões.");
         if (input_shape[0] == -1) input_shape[0] = 1;
         if (input_shape[1] == -1) input_shape[1] = 3;
-        if (input_shape[2] == -1) input_shape[2] = 720;
-        if (input_shape[3] == -1) input_shape[3] = 1280;
+        const auto* profile = &resolution_profile(ResolutionMode::Quality);
+        const auto selected_profile = std::find_if(kResolutionProfiles.begin(), kResolutionProfiles.end(),
+            [this](const ResolutionProfile& item) { return QString::fromStdWString(item.name) == selected_resolution_; });
+        if (selected_profile == kResolutionProfiles.end()) throw std::runtime_error("Perfil de resolução desconhecido.");
+        profile = &(*selected_profile);
+        if (input_shape[2] == -1) input_shape[2] = profile->input_height;
+        if (input_shape[3] == -1) input_shape[3] = profile->input_width;
+        if (input_shape[2] != profile->input_height || input_shape[3] != profile->input_width)
+            throw std::runtime_error("A entrada ONNX não corresponde à resolução selecionada.");
         const auto input_count = checked_rgb_nchw_element_count(input_shape);
         constexpr std::size_t max_test_elements = 16u * 1024u * 1024u;
         if (input_count > max_test_elements) throw std::runtime_error("Tensor grande demais para validação nesta interface.");
@@ -500,14 +508,11 @@ void AppController::runStillPreview() {
             throw std::runtime_error("O modelo não fornece um tensor de entrada NCHW válido.");
         }
 
-        int profile_width = 1280;
-        int profile_height = 720;
-        if (selected_resolution_ == QStringLiteral("Equilibrado")) {
-            profile_width = 960;
-            profile_height = 540;
-        } else if (selected_resolution_ == QStringLiteral("Desempenho")) {
-            profile_width = 854;
-            profile_height = 480;
+        const auto selected_profile = std::find_if(kResolutionProfiles.begin(), kResolutionProfiles.end(),
+            [this](const ResolutionProfile& item) { return QString::fromStdWString(item.name) == selected_resolution_; });
+        if (selected_profile == kResolutionProfiles.end()) throw std::runtime_error("Perfil de resolução desconhecido.");
+        const int profile_width = static_cast<int>(selected_profile->input_width);
+        const int profile_height = static_cast<int>(selected_profile->input_height);
         }
 
         auto input_shape = info->input_shape;
@@ -637,14 +642,15 @@ void AppController::startLiveProcessing() {
     const int dxgi_adapter = directml_adapter_ids_[static_cast<std::size_t>(selected_adapter_index_)];
     const bool use_directml = selected_backend_ == QStringLiteral("DirectML");
     const std::wstring model_path = model_path_.toStdWString();
-    int input_width = 1280;
-    int input_height = 720;
-    if (selected_resolution_ == QStringLiteral("Equilibrado")) {
-        input_width = 960;
-        input_height = 540;
-    } else if (selected_resolution_ == QStringLiteral("Desempenho")) {
-        input_width = 854;
-        input_height = 480;
+    const auto selected_profile = std::find_if(kResolutionProfiles.begin(), kResolutionProfiles.end(),
+        [this](const ResolutionProfile& item) { return QString::fromStdWString(item.name) == selected_resolution_; });
+    if (selected_profile == kResolutionProfiles.end()) {
+        capture_status_ = QStringLiteral("Perfil de resolução desconhecido.");
+        emit captureChanged();
+        return;
+    }
+    const int input_width = static_cast<int>(selected_profile->input_width);
+    const int input_height = static_cast<int>(selected_profile->input_height);
     }
 
     live_stop_.store(false);
