@@ -38,7 +38,7 @@ def set_seed(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 class ModelEMA:
-    def __init__(self, model: torch.nn.Module, decay: float = 0.995) -> None:
+    def __init__(self, model: torch.nn.Module, decay: float = 0.98) -> None:
         self.model = copy.deepcopy(model).eval()
         self.decay = decay
         for parameter in self.model.parameters():

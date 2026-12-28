@@ -41,6 +41,22 @@ def is_color_map(name: str, include_ambiguous: bool) -> bool:
         return False
     return bool(COLOR_MAP.search(name)) or include_ambiguous
 
+
+# This particular pack contains plain RGB material swatches in category
+# folders (Brick/Dirt/Tile/Wood) with no channel suffix in each filename.
+# Keep the exception narrowly scoped to those folders in this exact archive.
+AMBIGUOUS_COLOR_PACK = "SBS_-_Tiny_Texture_Pack_2_-_512x512.zip"
+AMBIGUOUS_COLOR_FOLDERS = {"brick", "dirt", "tile", "wood"}
+
+
+def is_known_color_swatch_pack(archive_name: str, member_name: str) -> bool:
+    if archive_name != AMBIGUOUS_COLOR_PACK:
+        return False
+    if EXCLUDED_MAP.search(member_name):
+        return False
+    parts = PurePosixPath(member_name.replace(chr(92), "/")).parts
+    return len(parts) >= 3 and parts[-2].lower() in AMBIGUOUS_COLOR_FOLDERS
+
 def save_rgb(data: bytes, destination: Path) -> tuple[int, int]:
     with Image.open(io.BytesIO(data)) as source:
         image = ImageOps.exif_transpose(source)
@@ -147,15 +163,22 @@ def main() -> None:
                     if info.file_size > args.max_image_mb * 1024 * 1024:
                         skipped.append({"source": f"{archive.name}:{info.filename}", "reason": "image exceeds max-image-mb"})
                         continue
-                    if not is_color_map(info.filename, args.include_ambiguous_textures):
+                    recognized_color = is_color_map(info.filename, args.include_ambiguous_textures)
+                    known_color_swatch = is_known_color_swatch_pack(archive.name, info.filename)
+                    if not (recognized_color or known_color_swatch):
                         skipped.append({"source": f"{archive.name}:{info.filename}", "reason": "not identified as an RGB color/albedo map"})
                         continue
+                    if known_color_swatch and not recognized_color:
+                        category = PurePosixPath(info.filename.replace(chr(92), "/")).parts[-2].lower()
+                        source_group = f"material_archive:{stable_id(archive.name + ':' + category)}"
+                    else:
+                        source_group = group
                     try:
                         destination = images_dir / f"material_{stable_id(archive.name + ':' + info.filename)}.jpg"
                         width, height = save_rgb(zf.read(info), destination)
                         records.append({
                             "path": destination.relative_to(output).as_posix(),
-                            "source_group": group, "kind": "material_albedo",
+                            "source_group": source_group, "kind": "material_albedo",
                             "source": f"{archive.name}:{info.filename}",
                             "width": width, "height": height,
                             "visual_tags": ["material", "albedo"], "hud_regions": [],
