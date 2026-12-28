@@ -5,7 +5,7 @@ import torch
 from torch import Tensor
 from torch.nn import functional as F
 
-TRAINING_SCALES: tuple[float, ...] = (1.5, 2.0, 1920.0 / 854.0)
+TRAINING_SCALES: tuple[float, ...] = (1.5, 2.0, 1920.0 / 854.0, 3.0)
 
 def _gaussian_blur(batch: Tensor, sigma: float) -> Tensor:
     channels = batch.shape[1]
