@@ -61,7 +61,7 @@ TemporalStats TemporalReconstructor::process(
     if (compatible) {
         constexpr int blocks_x = (kGridWidth + kBlock - 1) / kBlock;
         constexpr int blocks_y = (kGridHeight + kBlock - 1) / kBlock;
-        struct Motion { int dx{0}; int dy{0}; float error{1.0f}; };
+        struct Motion { int dx{0}; int dy{0}; float error{1.0f}; bool consistent{false}; };
         std::vector<Motion> motion(static_cast<std::size_t>(blocks_x) * blocks_y);
         double total_error = 0.0;
         double total_dx = 0.0, total_dy = 0.0;
@@ -97,8 +97,41 @@ TemporalStats TemporalReconstructor::process(
                         }
                     }
                 }
+                // Forward/backward consistency rejects occluded or ambiguous blocks.
+                float reverse_error = std::numeric_limits<float>::max();
+                int reverse_dx = 0, reverse_dy = 0;
+                for (int rdy = -best_dy - 1; rdy <= -best_dy + 1; ++rdy) {
+                    for (int rdx = -best_dx - 1; rdx <= -best_dx + 1; ++rdx) {
+                        float error = 0.0f;
+                        int samples = 0;
+                        for (int y = y0; y < y1; y += 2) {
+                            const int py = y + best_dy;
+                            const int cy = py + rdy;
+                            if (py < 0 || py >= kGridHeight || cy < 0 || cy >= kGridHeight) continue;
+                            for (int x = x0; x < x1; x += 2) {
+                                const int px = x + best_dx;
+                                const int cx = px + rdx;
+                                if (px < 0 || px >= kGridWidth || cx < 0 || cx >= kGridWidth) continue;
+                                const auto pi = static_cast<std::size_t>(py) * kGridWidth + px;
+                                const auto ci = static_cast<std::size_t>(cy) * kGridWidth + cx;
+                                error += std::abs(previous_luma_[pi] - luma[ci]);
+                                ++samples;
+                            }
+                        }
+                        if (samples) error /= static_cast<float>(samples);
+                        else error = 1.0f;
+                        if (error < reverse_error) {
+                            reverse_error = error;
+                            reverse_dx = rdx;
+                            reverse_dy = rdy;
+                        }
+                    }
+                }
                 auto& m = motion[static_cast<std::size_t>(by) * blocks_x + bx];
                 m.dx = best_dx; m.dy = best_dy; m.error = best_error;
+                m.consistent = std::abs(best_dx + reverse_dx) <= 1 &&
+                               std::abs(best_dy + reverse_dy) <= 1 &&
+                               reverse_error < 0.16f;
                 total_error += best_error;
                 total_dx += best_dx;
                 total_dy += best_dy;
@@ -121,7 +154,8 @@ TemporalStats TemporalReconstructor::process(
                     const int gx = std::min(kGridWidth - 1, (x * kGridWidth) / output_width);
                     const int bx = std::min(blocks_x - 1, gx / kBlock);
                     const auto& m = motion[static_cast<std::size_t>(by) * blocks_x + bx];
-                    const float confidence = std::clamp(1.0f - m.error * 8.0f, 0.0f, 1.0f);
+                    const float confidence = m.consistent
+                        ? std::clamp(1.0f - m.error * 8.0f, 0.0f, 1.0f) : 0.0f;
                     confidence_sum += confidence;
                     if (confidence < 0.15f) continue;
                     const int px = x + static_cast<int>(std::lround(
