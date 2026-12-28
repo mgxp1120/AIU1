@@ -96,6 +96,31 @@ int main() {
         assert(!changed.history_used);
         assert(cut[op / 2] == 0.9f);
         temporal.reset();
+
+        constexpr int mw = 160, mh = 90, mo = 160;
+        const std::size_t mp = static_cast<std::size_t>(mw) * mh;
+        std::vector<float> base(mp * 3u, 0.0f), shifted(mp * 3u, 0.0f);
+        for (int y = 0; y < mh; ++y) for (int x = 0; x < mw; ++x) {
+            const auto p = static_cast<std::size_t>(y) * mw + x;
+            const float v = static_cast<float>((x * 37 + y * 73 + x * y * 11) % 251) / 250.0f;
+            base[p] = base[mp + p] = base[mp * 2u + p] = v;
+            if (x >= 2 && y >= 1) {
+                const auto q = static_cast<std::size_t>(y) * mw + x;
+                const auto source = static_cast<std::size_t>(y - 1) * mw + (x - 2);
+                for (int channel = 0; channel < 3; ++channel)
+                    shifted[static_cast<std::size_t>(channel) * mp + q] =
+                        base[static_cast<std::size_t>(channel) * mp + source];
+            }
+        }
+        TemporalReconstructor motion_tracker;
+        std::vector<float> first_motion(static_cast<std::size_t>(mo) * mh * 3u, 0.3f);
+        motion_tracker.process(base.data(), mw, mh, first_motion, mo, mh);
+        std::vector<float> second_motion(first_motion.size(), 0.4f);
+        const auto motion_stats = motion_tracker.process(shifted.data(), mw, mh, second_motion, mo, mh);
+        assert(!motion_stats.scene_cut);
+        assert(motion_stats.mean_motion_x_pixels < -0.5);
+        assert(motion_stats.mean_motion_y_pixels < -0.2);
+        temporal.reset();
     }
     std::cout << "AIU1 native core tests passed.\n";
     return 0;
