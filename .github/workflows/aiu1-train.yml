@@ -113,8 +113,8 @@ jobs:
           from pathlib import Path
           import onnx
           models = sorted(Path("runs/aiu1/onnx").glob("*.onnx"))
-          if len(models) != 15:
-              raise SystemExit(f"Expected 15 ONNX models, found {len(models)}")
+          if len(models) != 20:
+              raise SystemExit(f"Expected 20 ONNX models, found {len(models)}")
           for path in models:
               onnx.checker.check_model(onnx.load(str(path)))
           print(f"Validated {len(models)} ONNX models.")
