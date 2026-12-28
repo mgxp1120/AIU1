@@ -99,7 +99,8 @@ ApplicationWindow {
                         }
                         Text { text: "Janela candidata"; color: "#91a2bb"; font.pixelSize: 11 }
                         ComboBox {
-                            Layout.fillWidth: true; model: aiu1.targetWindows; currentIndex: 0
+                            Layout.fillWidth: true; model: aiu1.targetWindows; currentIndex: aiu1.selectedTargetIndex
+                            onActivated: aiu1.selectedTargetIndex = currentIndex
                             background: Rectangle { radius: 8; color: "#0d1522"; border.color: "#2b3d56" }
                             contentItem: Text { leftPadding: 10; text: parent.displayText; color: "#dce7f7"; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; font.pixelSize: 11 }
                         }
@@ -138,10 +139,12 @@ ApplicationWindow {
                             }
                         }
                         Button {
-                            Layout.fillWidth: true; enabled: aiu1.captureIntegrated
-                            text: "Iniciar processamento em tempo real"
-                            background: Rectangle { radius: 8; color: "#263b5c" }
-                            contentItem: Text { text: parent.text; color: "#7789a3"; font.bold: true; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            Layout.fillWidth: true
+                            enabled: aiu1.captureIntegrated && (aiu1.liveRunning || aiu1.modelValidated)
+                            text: aiu1.liveRunning ? "Parar processamento ao vivo" : "Iniciar processamento ao vivo"
+                            onClicked: aiu1.liveRunning ? aiu1.stopLiveProcessing() : aiu1.startLiveProcessing()
+                            background: Rectangle { radius: 8; color: parent.enabled ? (aiu1.liveRunning ? "#8a3f42" : "#2866dd") : "#25344c" }
+                            contentItem: Text { text: parent.text; color: parent.enabled ? "white" : "#7789a3"; font.bold: true; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         }
                     }
                 }
@@ -297,7 +300,7 @@ ApplicationWindow {
                                 color: "#0d1522"; border.color: "#26374f"; clip: true
                                 ColumnLayout {
                                     anchors.fill: parent; anchors.margins: 5; spacing: 4
-                                    Text { text: "RECONSTRUÍDA"; color: "#7f94b1"; font.pixelSize: 9; font.bold: true }
+                                    Text { text: aiu1.liveRunning ? "SAÍDA AO VIVO" : "RECONSTRUÍDA"; color: "#7f94b1"; font.pixelSize: 9; font.bold: true }
                                     Image {
                                         Layout.fillWidth: true; Layout.fillHeight: true
                                         source: aiu1.previewImageUrl
@@ -358,7 +361,7 @@ ApplicationWindow {
                     Rectangle { width: 6; height: 6; radius: 3; color: "#e3b35e" }
                     Text {
                         Layout.fillWidth: true
-                        text: "PREVIEW · perfis e validação local estão disponíveis; captura, reconstrução por quadro e apresentação ainda não estão conectadas."
+                        text: "SAÍDA AO VIVO · frames capturados são processados por ONNX e exibidos nesta prévia; a imagem do jogo não é substituída por overlay."
                         color: "#9eafc7"; font.pixelSize: 10; elide: Text.ElideRight
                     }
                 }

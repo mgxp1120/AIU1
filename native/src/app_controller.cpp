@@ -1,6 +1,7 @@
 #include "aiu1/app_controller.hpp"
 #include "aiu1/config.hpp"
 #include "aiu1/gpu_device.hpp"
+#include "aiu1/graphics_capture_source.hpp"
 #include "aiu1/tensor_contract.hpp"
 #include "aiu1/window_catalog.hpp"
 #include <QDesktopServices>
@@ -8,6 +9,8 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImage>
+#include <QFile>
+#include <QMetaObject>
 #include <QStandardPaths>
 #include <QUrl>
 #include <exception>
@@ -16,6 +19,12 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <chrono>
+#include <cstring>
+#include <thread>
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <winrt/base.h>
 
 namespace aiu1 {
 namespace {
@@ -40,6 +49,7 @@ AppController::AppController(QObject* parent)
     : QObject(parent), dataset_path_(QDir::current().filePath(QStringLiteral("datasets/aiu1"))) {
     refreshDiagnostics();
 }
+AppController::~AppController() { stopLiveProcessing(); }
 QStringList AppController::resolutionModes() const {
     return {QStringLiteral("Qualidade"), QStringLiteral("Equilibrado"), QStringLiteral("Desempenho")};
 }
@@ -66,12 +76,12 @@ QString AppController::previewImageUrl() const { return preview_image_url_; }
 QString AppController::previewStatus() const { return preview_status_; }
 QString AppController::gpuSummary() const { return gpu_summary_; }
 QString AppController::runtimeStatus() const { return runtime_status_; }
-QString AppController::captureStatus() const {
-    return QStringLiteral("Camada de captura implementada; captura contínua, inferência e apresentação ainda não estão conectadas.");
-}
+QString AppController::captureStatus() const { return capture_status_; }
 QString AppController::modelStatus() const { return model_status_; }
 bool AppController::modelValidated() const noexcept { return model_validated_; }
-bool AppController::captureIntegrated() const noexcept { return false; }
+bool AppController::captureIntegrated() const noexcept { return OnnxRuntimeEngine::is_compiled(); }
+bool AppController::liveRunning() const noexcept { return live_running_; }
+int AppController::selectedTargetIndex() const { return selected_target_index_; }
 
 void AppController::setSelectedResolution(const QString& value) {
     if (resolutionModes().contains(value) && selected_resolution_ != value) {
@@ -91,6 +101,12 @@ void AppController::setSelectedBackend(const QString& value) {
     if (backendOptions().contains(value) && selected_backend_ != value) {
         selected_backend_ = value;
         invalidate_model(QStringLiteral("Backend alterado. Valide novamente o modelo para aplicar o novo runtime."));
+        emit settingsChanged();
+    }
+}
+void AppController::setSelectedTargetIndex(int value) {
+    if (value >= 0 && value < static_cast<int>(target_window_handles_.size()) && selected_target_index_ != value) {
+        selected_target_index_ = value;
         emit settingsChanged();
     }
 }
@@ -114,6 +130,7 @@ void AppController::setDatasetPath(const QString& value) {
 }
 
 void AppController::invalidate_model(const QString& reason) {
+    if (live_running_) stopLiveProcessing();
     model_engine_.reset();
     model_validated_ = false;
     model_status_ = reason;
@@ -133,6 +150,7 @@ void AppController::refreshDiagnostics() {
     gpu_adapters_.clear();
     directml_adapter_ids_.clear();
     target_windows_.clear();
+    target_window_handles_.clear();
     try {
         const auto adapters = enumerate_gpu_adapters();
         QStringList lines;
@@ -155,13 +173,20 @@ void AppController::refreshDiagnostics() {
         gpu_summary_ = QStringLiteral("Falha ao enumerar DXGI: %1").arg(QString::fromUtf8(error.what()));
     }
     try {
-        for (const auto& window : enumerate_target_windows()) {
+        const auto windows = enumerate_target_windows();
+        for (const auto& window : windows) {
+            target_window_handles_.push_back(reinterpret_cast<std::uintptr_t>(window.handle));
             const QString title = window.title.empty() ? QStringLiteral("(janela sem título)")
                                                         : QString::fromStdWString(window.title);
             target_windows_.push_back(QStringLiteral("%1 · %2×%3 · PID %4")
                 .arg(title).arg(window.client_width).arg(window.client_height).arg(window.process_id));
         }
-        if (target_windows_.isEmpty()) target_windows_.push_back(QStringLiteral("Nenhuma janela candidata encontrada"));
+        if (target_windows_.isEmpty()) {
+            target_windows_.push_back(QStringLiteral("Nenhuma janela candidata encontrada"));
+            selected_target_index_ = 0;
+        } else if (selected_target_index_ >= static_cast<int>(target_window_handles_.size())) {
+            selected_target_index_ = 0;
+        }
     } catch (...) {
         target_windows_.push_back(QStringLiteral("Falha ao enumerar janelas"));
     }
@@ -366,4 +391,262 @@ void AppController::runStillPreview() {
     }
     emit previewChanged();
 }
+
+void AppController::startLiveProcessing() {
+    if (live_running_) return;
+    if (live_thread_.joinable()) live_thread_.join();
+    if (!OnnxRuntimeEngine::is_compiled() || !model_validated_ || !model_engine_ || !model_engine_->is_ready()) {
+        capture_status_ = QStringLiteral("Valide um modelo ONNX antes de iniciar a captura ao vivo.");
+        emit captureChanged();
+        return;
+    }
+    if (target_window_handles_.empty() || selected_target_index_ < 0 ||
+        selected_target_index_ >= static_cast<int>(target_window_handles_.size())) {
+        capture_status_ = QStringLiteral("Atualize o diagnóstico e selecione uma janela de jogo válida.");
+        emit captureChanged();
+        return;
+    }
+    if (directml_adapter_ids_.empty() || selected_adapter_index_ < 0 ||
+        selected_adapter_index_ >= static_cast<int>(directml_adapter_ids_.size())) {
+        capture_status_ = QStringLiteral("Nenhum adaptador DXGI físico está disponível para capturar a janela.");
+        emit captureChanged();
+        return;
+    }
+    const QString expected_model = QStringLiteral("aiu1_%1_%2").arg(selected_resolution_, selected_power_);
+    if (QFileInfo(model_path_).completeBaseName().compare(expected_model, Qt::CaseInsensitive) != 0) {
+        capture_status_ = QStringLiteral("O ONNX não corresponde ao perfil/potência selecionados: %1.onnx").arg(expected_model);
+        emit captureChanged();
+        return;
+    }
+
+    const HWND target = reinterpret_cast<HWND>(target_window_handles_[static_cast<std::size_t>(selected_target_index_)]);
+    const int dxgi_adapter = directml_adapter_ids_[static_cast<std::size_t>(selected_adapter_index_)];
+    const bool use_directml = selected_backend_ == QStringLiteral("DirectML");
+    const std::wstring model_path = model_path_.toStdWString();
+    int input_width = 1280;
+    int input_height = 720;
+    if (selected_resolution_ == QStringLiteral("Equilibrado")) {
+        input_width = 960;
+        input_height = 540;
+    } else if (selected_resolution_ == QStringLiteral("Desempenho")) {
+        input_width = 854;
+        input_height = 480;
+    }
+
+    live_stop_.store(false);
+    live_running_ = true;
+    capture_status_ = QStringLiteral("Inicializando captura e runtime…");
+    preview_status_ = QStringLiteral("Aguardando o primeiro frame capturado.");
+    emit captureChanged();
+    emit previewChanged();
+
+    live_thread_ = std::thread([this, target, dxgi_adapter, use_directml, model_path,
+                                input_width, input_height]() {
+        QString final_status = QStringLiteral("Processamento ao vivo encerrado.");
+        bool apartment_initialized = false;
+        try {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            apartment_initialized = true;
+
+            OnnxRuntimeEngine engine;
+            engine.load(model_path, use_directml ? std::optional<int>(dxgi_adapter) : std::nullopt);
+            const auto model = engine.model_info();
+            if (!model.has_value()) throw std::runtime_error("O modelo ONNX não forneceu metadados.");
+            auto input_shape = model->input_shape;
+            if (input_shape[0] == -1) input_shape[0] = 1;
+            if (input_shape[1] == -1) input_shape[1] = 3;
+            if (input_shape[2] == -1) input_shape[2] = input_height;
+            if (input_shape[3] == -1) input_shape[3] = input_width;
+            if (input_shape != std::vector<std::int64_t>{1, 3, input_height, input_width})
+                throw std::runtime_error("A entrada do modelo não corresponde à resolução selecionada.");
+            auto output_shape = model->output_shape;
+            if (output_shape[0] == -1) output_shape[0] = 1;
+            if (output_shape[1] == -1) output_shape[1] = 3;
+            if (output_shape[2] == -1) output_shape[2] = 1080;
+            if (output_shape[3] == -1) output_shape[3] = 1920;
+            if (output_shape != std::vector<std::int64_t>{1, 3, 1080, 1920})
+                throw std::runtime_error("A saída do modelo não é 1920×1080 RGB.");
+
+            GraphicsCaptureSource capture;
+            capture.start(target, static_cast<std::uint32_t>(dxgi_adapter));
+            Microsoft::WRL::ComPtr<ID3D11Device> device;
+            Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> staging;
+            D3D11_TEXTURE2D_DESC staging_desc{};
+            bool has_staging = false;
+            const std::size_t input_plane = static_cast<std::size_t>(input_width) * input_height;
+            std::vector<float> input(input_plane * 3u);
+            std::uint64_t processed = 0;
+            std::uint64_t published = 0;
+            std::uint64_t last_sequence = 0;
+            auto report_time = std::chrono::steady_clock::now();
+            auto publish_time = report_time;
+            const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+            if (cache_root.isEmpty()) throw std::runtime_error("Pasta de cache indisponível.");
+            const QString live_dir = QDir(cache_root).filePath(QStringLiteral("live"));
+            if (!QDir().mkpath(live_dir)) throw std::runtime_error("Não foi possível criar a pasta de frames ao vivo.");
+
+            QMetaObject::invokeMethod(this, [this, backend = QString::fromStdString(engine.active_backend())]() {
+                capture_status_ = QStringLiteral("Capturando · inferência %1 · saída exibida nesta janela (não substitui a tela do jogo).").arg(backend);
+                emit captureChanged();
+            }, Qt::QueuedConnection);
+
+            while (!live_stop_.load()) {
+                auto frame = capture.try_get_latest();
+                if (!frame.has_value()) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    if (!capture.is_running() && capture.last_error() != 0)
+                        throw std::runtime_error("Windows Graphics Capture encerrou com HRESULT " +
+                            std::to_string(capture.last_error()));
+                    continue;
+                }
+                if (frame->sequence == last_sequence) continue;
+                last_sequence = frame->sequence;
+                if (!frame->texture) continue;
+
+                D3D11_TEXTURE2D_DESC source_desc{};
+                frame->texture->GetDesc(&source_desc);
+                if (source_desc.Width == 0 || source_desc.Height == 0 ||
+                    source_desc.Width > 8192 || source_desc.Height > 8192 ||
+                    source_desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM || source_desc.SampleDesc.Count != 1)
+                    throw std::runtime_error("Formato ou dimensão da textura capturada não suportado (esperado BGRA8 sem MSAA).");
+                if (!device) {
+                    frame->texture->GetDevice(device.GetAddressOf());
+                    if (!device) throw std::runtime_error("Não foi possível obter o device D3D11 da captura.");
+                    device->GetImmediateContext(context.GetAddressOf());
+                    if (!context) throw std::runtime_error("Não foi possível obter o contexto imediato D3D11.");
+                }
+
+                if (!has_staging || staging_desc.Width != source_desc.Width ||
+                    staging_desc.Height != source_desc.Height || staging_desc.Format != source_desc.Format) {
+                    staging.Reset();
+                    staging_desc = source_desc;
+                    staging_desc.Usage = D3D11_USAGE_STAGING;
+                    staging_desc.BindFlags = 0;
+                    staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    staging_desc.MiscFlags = 0;
+                    winrt::check_hresult(device->CreateTexture2D(&staging_desc, nullptr, staging.GetAddressOf()));
+                    has_staging = true;
+                }
+
+                context->CopyResource(staging.Get(), frame->texture.Get());
+                D3D11_MAPPED_SUBRESOURCE mapped{};
+                const HRESULT map_result = context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
+                if (FAILED(map_result)) winrt::check_hresult(map_result);
+                QImage bgra(static_cast<int>(source_desc.Width), static_cast<int>(source_desc.Height), QImage::Format_ARGB32);
+                if (bgra.isNull()) {
+                    context->Unmap(staging.Get(), 0);
+                    throw std::runtime_error("Falha ao alocar buffer de imagem capturada.");
+                }
+                const auto* source_bytes = static_cast<const std::uint8_t*>(mapped.pData);
+                const std::size_t row_bytes = static_cast<std::size_t>(source_desc.Width) * 4u;
+                for (std::uint32_t y = 0; y < source_desc.Height; ++y) {
+                    std::memcpy(bgra.scanLine(static_cast<int>(y)),
+                        source_bytes + static_cast<std::size_t>(y) * mapped.RowPitch, row_bytes);
+                }
+                context->Unmap(staging.Get(), 0);
+
+                QImage prepared = bgra.convertToFormat(QImage::Format_RGB888)
+                    .scaled(input_width, input_height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                for (int y = 0; y < input_height; ++y) {
+                    const auto* row = prepared.constScanLine(y);
+                    for (int x = 0; x < input_width; ++x) {
+                        const std::size_t pixel = static_cast<std::size_t>(y) * input_width + x;
+                        const std::size_t offset = static_cast<std::size_t>(x) * 3u;
+                        input[pixel] = static_cast<float>(row[offset]) / 255.0f;
+                        input[input_plane + pixel] = static_cast<float>(row[offset + 1u]) / 255.0f;
+                        input[input_plane * 2u + pixel] = static_cast<float>(row[offset + 2u]) / 255.0f;
+                    }
+                }
+
+                QElapsedTimer inference_timer;
+                inference_timer.start();
+                const auto output = engine.run(input.data(), input.size(), input_shape);
+                const double inference_ms = static_cast<double>(inference_timer.nsecsElapsed()) / 1'000'000.0;
+                if (output.shape != std::vector<std::int64_t>{1, 3, 1080, 1920} ||
+                    output.values.size() != 3u * 1920u * 1080u)
+                    throw std::runtime_error("O modelo retornou dimensões inesperadas; saída 1920×1080 obrigatória.");
+
+                const auto now = std::chrono::steady_clock::now();
+                ++processed;
+                if (now - publish_time >= std::chrono::milliseconds(125)) {
+                    constexpr int out_width = 1920;
+                    constexpr int out_height = 1080;
+                    constexpr std::size_t output_plane = static_cast<std::size_t>(out_width) * out_height;
+                    QImage rendered(out_width, out_height, QImage::Format_RGB888);
+                    if (rendered.isNull()) throw std::runtime_error("Falha ao alocar a saída reconstruída.");
+                    const auto to_byte = [](float value) -> uchar {
+                        if (!std::isfinite(value)) value = 0.0f;
+                        return static_cast<uchar>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+                    };
+                    for (int y = 0; y < out_height; ++y) {
+                        auto* row = rendered.scanLine(y);
+                        for (int x = 0; x < out_width; ++x) {
+                            const std::size_t pixel = static_cast<std::size_t>(y) * out_width + x;
+                            const std::size_t offset = static_cast<std::size_t>(x) * 3u;
+                            row[offset] = to_byte(output.values[pixel]);
+                            row[offset + 1u] = to_byte(output.values[output_plane + pixel]);
+                            row[offset + 2u] = to_byte(output.values[output_plane * 2u + pixel]);
+                        }
+                    }
+                    const QString output_path = QDir(live_dir).filePath(
+                        QStringLiteral("frame_%1.jpg").arg(++published, 8, 10, QLatin1Char('0')));
+                    if (!rendered.save(output_path, "JPG", 88))
+                        throw std::runtime_error("Falha ao publicar a imagem reconstruída.");
+                    auto old_files = QDir(live_dir).entryInfoList(
+                        {QStringLiteral("frame_*.jpg")}, QDir::Files, QDir::Time | QDir::Reversed);
+                    while (old_files.size() > 12) QFile::remove(old_files.takeFirst().absoluteFilePath());
+                    const QString image_url = QUrl::fromLocalFile(output_path).toString();
+                    const QString frame_status = QStringLiteral("Frame %1 · %2 · inferência %3 ms · saída 1920×1080")
+                        .arg(processed).arg(QString::fromStdString(engine.active_backend()))
+                        .arg(inference_ms, 0, 'f', 1);
+                    QMetaObject::invokeMethod(this, [this, image_url, frame_status]() {
+                        preview_image_url_ = image_url;
+                        preview_status_ = frame_status;
+                        emit previewChanged();
+                    }, Qt::QueuedConnection);
+                    publish_time = now;
+                }
+
+                if (now - report_time >= std::chrono::seconds(1)) {
+                    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - report_time).count();
+                    const double fps = elapsed_ms > 0
+                        ? static_cast<double>(processed) * 1000.0 / static_cast<double>(elapsed_ms) : 0.0;
+                    const QString status = QStringLiteral("Capturando · %1 FPS processados · %2 frames descartados pela fila · %3")
+                        .arg(fps, 0, 'f', 1).arg(capture.dropped_frames())
+                        .arg(QString::fromStdString(engine.active_backend()));
+                    QMetaObject::invokeMethod(this, [this, status]() {
+                        capture_status_ = status;
+                        emit captureChanged();
+                    }, Qt::QueuedConnection);
+                    processed = 0;
+                    report_time = now;
+                }
+            }
+            capture.stop();
+            final_status = QStringLiteral("Processamento ao vivo interrompido.");
+        } catch (const std::exception& error) {
+            final_status = QStringLiteral("Falha no processamento ao vivo: %1").arg(QString::fromUtf8(error.what()));
+        } catch (...) {
+            final_status = QStringLiteral("Falha desconhecida no processamento ao vivo.");
+        }
+        if (apartment_initialized) winrt::uninit_apartment();
+        QMetaObject::invokeMethod(this, [this, final_status]() {
+            live_running_ = false;
+            capture_status_ = final_status;
+            emit captureChanged();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void AppController::stopLiveProcessing() {
+    if (!live_running_ && !live_thread_.joinable()) return;
+    live_stop_.store(true);
+    if (live_thread_.joinable() && live_thread_.get_id() != std::this_thread::get_id())
+        live_thread_.join();
+    live_running_ = false;
+    capture_status_ = QStringLiteral("Processamento ao vivo interrompido.");
+    emit captureChanged();
+}
+
 } // namespace aiu1

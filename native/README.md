@@ -56,3 +56,10 @@ A definição AIU1_HAS_ONNXRUNTIME é pública no target porque altera a defini�
 A captura mantém a textura D3D11 e não faz readback no callback. Porém, o wrapper ONNX usa tensores CPU-backed: o caminho DirectML atual ainda pode transferir dados entre host e GPU. Ainda não estão ligados ao fluxo contínuo o readback/conversão da textura, inferência por frame, swap chain/overlay e apresentação. Não há zero-copy, reconstrução temporal ou benchmark físico na RX 560. A interface é uma prévia de controle e diagnóstico; o botão de processamento contínuo está deliberadamente desativado.
 
 O funcionamento de Windows.Graphics.Capture depende do sistema e do tipo de janela. Jogos protegidos por anti-cheat ou exclusive fullscreen podem limitar a captura. O projeto não injeta código nem usa hooks no processo do jogo.
+
+
+## Prévia de processamento ao vivo (experimental)
+
+A aplicação agora possui um fluxo contínuo de captura da janela selecionada, readback D3D11 para memória da CPU, redimensionamento RGB, inferência ONNX e publicação periódica do resultado na área de prévia da interface. A fila permanece limitada e o consumidor usa o frame mais recente para evitar acumular latência. A saída é validada como 1920×1080. O painel informa backend, taxa aproximada de frames processados e descartes da fila.
+
+**Limites deste marco:** o fluxo faz readback e conversão na CPU, grava JPEGs para atualizar a prévia Qt e não apresenta o resultado por cima do jogo nem substitui a imagem exibida no monitor. Portanto ainda não é um overlay/upscaler transparente para jogar. Não é GPU-resident/zero-copy, não tem reconstrução temporal e não possui benchmark físico na RX 560. DirectML pode cair para CPU conforme a disponibilidade do driver/adaptador.
