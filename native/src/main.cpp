@@ -36,12 +36,14 @@ int wmain() {
     const auto adapters = aiu1::enumerate_gpu_adapters();
     std::wcout << L"\nAdaptadores DXGI encontrados: " << adapters.size() << L"\n";
     for (const auto& adapter : adapters) {
-        std::wcout << L"\n  " << adapter.name << L"\n"
+        std::wcout << L"\n  [" << adapter.adapter_index << L"] " << adapter.name << L"\n"
                    << L"    Fabricante: " << aiu1::vendor_name(adapter.vendor)
                    << L" (0x" << std::hex << adapter.vendor_id << L")\n"
                    << std::dec << L"    VRAM dedicada: ";
         print_bytes(adapter.dedicated_video_memory_bytes);
-        std::wcout << L"\n    Dispositivo D3D11: "
+        std::wcout << L"\n    Tipo: "
+                   << (adapter.software_adapter ? L"software/virtual" : L"hardware")
+                   << L"\n    Dispositivo D3D11: "
                    << (adapter.d3d11_device_created ? L"criado" : L"indisponível")
                    << L"\n";
         if (adapter.d3d11_device_created) {
