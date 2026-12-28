@@ -1,6 +1,7 @@
 #include "aiu1/overlay_presenter.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <stdexcept>
 namespace aiu1 {
 namespace {
@@ -65,9 +66,12 @@ void OverlayPresenter::ensure_bitmap(int width, int height) {
     width_ = width;
     height_ = height;
 }
-void OverlayPresenter::present(HWND target, const QImage& frame) {
-    if (!target || !IsWindow(target) || frame.isNull())
-        throw std::invalid_argument("Janela alvo e frame válido são obrigatórios para o overlay.");
+void OverlayPresenter::present(HWND target, const float* rgb_planar,
+    int frame_width, int frame_height) {
+    if (!target || !IsWindow(target) || !rgb_planar ||
+        frame_width <= 0 || frame_height <= 0 ||
+        frame_width > 8192 || frame_height > 8192)
+        throw std::invalid_argument("Janela alvo e tensor RGB válido são obrigatórios para o overlay.");
     if (IsIconic(target)) { hide(); return; }
     RECT client{};
     if (!GetClientRect(target, &client)) throw std::runtime_error("GetClientRect falhou.");
@@ -77,20 +81,43 @@ void OverlayPresenter::present(HWND target, const QImage& frame) {
     const int height = client.bottom - client.top;
     if (width <= 0 || height <= 0 || width > 8192 || height > 8192) { hide(); return; }
     ensure_window();
-    QImage output = frame.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    if (output.width() != width || output.height() != height)
-        output = output.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     ensure_bitmap(width, height);
-    const std::size_t bytes = static_cast<std::size_t>(width) * 4u;
-    for (int y = 0; y < height; ++y)
-        std::memcpy(static_cast<std::uint8_t*>(pixels_) + static_cast<std::size_t>(y) * bytes,
-                    output.constScanLine(y), bytes);
-    POINT destination{origin.x, origin.y};
+
+    // Write the NCHW FP32 model output straight into the layered-window DIB.
+    // This removes the per-frame 8 MiB QImage allocation and second full-frame
+    // copy. The normal 1920x1080 path is a direct pixel walk; scaling is nearest
+    // neighbor only when the game client area differs from the model output.
+    auto* destination = static_cast<std::uint8_t*>(pixels_);
+    const std::size_t plane = static_cast<std::size_t>(frame_width) *
+                              static_cast<std::size_t>(frame_height);
+    const auto to_byte = [](float value) -> std::uint8_t {
+        if (!std::isfinite(value)) value = 0.0f;
+        return static_cast<std::uint8_t>(std::lround(
+            std::clamp(value, 0.0f, 1.0f) * 255.0f));
+    };
+    for (int y = 0; y < height; ++y) {
+        const int source_y = std::min(frame_height - 1,
+            static_cast<int>((static_cast<std::int64_t>(y) * frame_height) / height));
+        for (int x = 0; x < width; ++x) {
+            const int source_x = std::min(frame_width - 1,
+                static_cast<int>((static_cast<std::int64_t>(x) * frame_width) / width));
+            const std::size_t pixel = static_cast<std::size_t>(source_y) *
+                static_cast<std::size_t>(frame_width) + static_cast<std::size_t>(source_x);
+            const std::size_t offset = (static_cast<std::size_t>(y) *
+                static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4u;
+            destination[offset + 0u] = to_byte(rgb_planar[plane * 2u + pixel]);
+            destination[offset + 1u] = to_byte(rgb_planar[plane + pixel]);
+            destination[offset + 2u] = to_byte(rgb_planar[pixel]);
+            destination[offset + 3u] = 255u;
+        }
+    }
+
+    POINT destination_point{origin.x, origin.y};
     SIZE size{width, height};
-    POINT source{0, 0};
+    POINT source_point{0, 0};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    if (!UpdateLayeredWindow(window_, nullptr, &destination, &size, memory_dc_,
-        &source, 0, &blend, ULW_ALPHA))
+    if (!UpdateLayeredWindow(window_, nullptr, &destination_point, &size, memory_dc_,
+        &source_point, 0, &blend, ULW_ALPHA))
         throw std::runtime_error("UpdateLayeredWindow falhou ao apresentar o frame.");
     SetWindowPos(window_, HWND_TOPMOST, origin.x, origin.y, width, height,
         SWP_NOACTIVATE | SWP_SHOWWINDOW);
