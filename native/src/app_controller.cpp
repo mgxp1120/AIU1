@@ -707,7 +707,7 @@ void AppController::startLiveProcessing() {
                     std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - overlay_stage_start).count();
 
-                const std::array<double, 6> frame_stages{
+                const std::array<double, 7> frame_stages{
                     capture_stage_ms, gpu_copy_latency_ms, readback_stage_ms,
                     preprocess_ms, inference_ms, temporal_ms, overlay_ms
                 };
