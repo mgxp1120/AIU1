@@ -100,6 +100,7 @@ def main() -> None:
     parser.add_argument("--hud-annotations", type=Path, default=None)
     parser.add_argument("--include-ambiguous-textures", action="store_true")
     parser.add_argument("--max-image-mb", type=int, default=100)
+    parser.add_argument("--extra-images-root", type=Path, action="append", default=[], help="Additional image folders (repeatable), e.g. external/DIV2K/DIV2K_train_HR")
     args = parser.parse_args()
     if args.max_image_mb < 1:
         raise SystemExit("--max-image-mb must be at least 1.")
@@ -153,6 +154,31 @@ def main() -> None:
             screenshot_count += 1
         except Exception as exc:
             skipped.append({"source": str(item.get("path")), "reason": str(exc)})
+
+    # Optional external HR datasets are ingested as independent source groups.
+    # Each source image gets its own group so random crops from one image can
+    # never leak between train and validation splits.
+    external_image_count = 0
+    for extra_root in args.extra_images_root:
+        extra_root = extra_root.resolve()
+        if not extra_root.is_dir():
+            skipped.append({"source": str(extra_root), "reason": "extra image root does not exist"})
+            continue
+        for source in sorted(p for p in extra_root.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS):
+            try:
+                destination = images_dir / f"external_{stable_id(str(source))}.jpg"
+                width, height = save_rgb(source.read_bytes(), destination)
+                source_key = str(source)
+                records.append({
+                    "path": destination.relative_to(output).as_posix(),
+                    "source_group": f"external:{stable_id(source_key)}",
+                    "kind": "external_hr_image", "source": source_key,
+                    "width": width, "height": height,
+                    "visual_tags": ["external_dataset", "high_resolution"], "hud_regions": [],
+                })
+                external_image_count += 1
+            except Exception as exc:
+                skipped.append({"source": str(source), "reason": str(exc)})
 
     archive_count = texture_count = 0
     archive_root = assets_root / "materiais AIU1"
@@ -210,7 +236,7 @@ def main() -> None:
         json.dumps({"annotations": template}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     summary = {
-        "images": len(records), "screenshots": screenshot_count,
+        "images": len(records), "screenshots": screenshot_count, "external_hr_images": external_image_count,
         "material_albedo_maps": texture_count, "archives_seen": archive_count,
         "source_groups": len({r["source_group"] for r in records}),
         "hud_annotated_screenshots": sum(bool(r["hud_regions"]) for r in records if r["kind"] == "game_screenshot"),
