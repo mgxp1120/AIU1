@@ -15,7 +15,7 @@ enum class ResolutionMode : std::uint8_t {
 
 struct ResolutionProfile final {
     ResolutionMode mode;
-    std::string_view name;
+    std::wstring_view name;
     std::uint32_t input_width;
     std::uint32_t input_height;
     std::uint32_t output_width;
@@ -23,9 +23,9 @@ struct ResolutionProfile final {
 };
 
 inline constexpr std::array<ResolutionProfile, 3> kResolutionProfiles{{
-    {ResolutionMode::Quality, "Qualidade", 1280, 720, 1920, 1080},
-    {ResolutionMode::Balanced, "Equilibrado", 960, 540, 1920, 1080},
-    {ResolutionMode::Performance, "Desempenho", 854, 480, 1920, 1080},
+    {ResolutionMode::Quality, L"Qualidade", 1280, 720, 1920, 1080},
+    {ResolutionMode::Balanced, L"Equilibrado", 960, 540, 1920, 1080},
+    {ResolutionMode::Performance, L"Desempenho", 854, 480, 1920, 1080},
 }};
 
 enum class AiPower : std::uint8_t {
@@ -38,17 +38,17 @@ enum class AiPower : std::uint8_t {
 
 struct PowerProfile final {
     AiPower power;
-    std::string_view name;
+    std::wstring_view name;
     std::uint8_t active_blocks;
     bool use_max_refinement;
 };
 
 inline constexpr std::array<PowerProfile, 5> kPowerProfiles{{
-    {AiPower::Disabled, "Desativada", 0, false},
-    {AiPower::Light, "Leve", 2, false},
-    {AiPower::Balanced, "Equilibrada", 4, false},
-    {AiPower::High, "Alta", 6, false},
-    {AiPower::Maximum, "Máxima", 6, true},
+    {AiPower::Disabled, L"Desativada", 0, false},
+    {AiPower::Light, L"Leve", 2, false},
+    {AiPower::Balanced, L"Equilibrada", 4, false},
+    {AiPower::High, L"Alta", 6, false},
+    {AiPower::Maximum, L"Máxima", 6, true},
 }};
 
 static_assert(kResolutionProfiles.size() == 3);
