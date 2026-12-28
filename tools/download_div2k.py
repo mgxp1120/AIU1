@@ -49,18 +49,26 @@ def download(url: str, target: Path) -> None:
         raise
 
 
-def extract(zip_path: Path, destination: Path) -> int:
+def extract(zip_path: Path, destination: Path, max_images: int = 256) -> int:
     destination.mkdir(parents=True, exist_ok=True)
     count = 0
     with zipfile.ZipFile(zip_path) as archive:
         # Reading each member to EOF verifies its CRC; avoid testzip(), which
         # would decompress the entire multi-gigabyte archive twice.
-        for info in archive.infolist():
-            if info.is_dir() or not safe_member(info.filename):
-                continue
+        members = [
+            info for info in archive.infolist()
+            if not info.is_dir() and safe_member(info.filename)
+            and PurePosixPath(info.filename.replace("\\", "/")).suffix.lower()
+                in {".png", ".jpg", ".jpeg", ".webp"}
+        ]
+        members.sort(key=lambda info: PurePosixPath(info.filename.replace("\\", "/")).name)
+        if max_images > 0 and len(members) > max_images:
+            # Evenly sample the archive so the subset spans its full ordering.
+            last = len(members) - 1
+            indices = sorted({round(i * last / max(1, max_images - 1)) for i in range(max_images)})
+            members = [members[index] for index in indices]
+        for info in members:
             member = PurePosixPath(info.filename.replace("\\", "/"))
-            if member.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
-                continue
             # Flatten one archive root folder, retain only the image basename.
             target = destination / member.name
             if target.exists():
@@ -76,7 +84,10 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("external/DIV2K"))
     parser.add_argument("--split", choices=("train", "valid", "both"), default="train")
     parser.add_argument("--keep-archives", action="store_true")
+    parser.add_argument("--max-images", type=int, default=256, help="Maximum evenly sampled images per split; 0 keeps all.")
     args = parser.parse_args()
+    if args.max_images < 0:
+        raise SystemExit("--max-images must be >= 0.")
     selected = ("train", "valid") if args.split == "both" else (args.split,)
     for split in selected:
         archive_name, folder_name = SPLITS[split]
@@ -89,7 +100,7 @@ def main() -> None:
             partial_dir = image_dir.with_name(image_dir.name + ".partial")
             if partial_dir.exists():
                 shutil.rmtree(partial_dir)
-            count = extract(archive_path, partial_dir)
+            count = extract(archive_path, partial_dir, args.max_images)
             if count == 0:
                 shutil.rmtree(partial_dir, ignore_errors=True)
                 raise RuntimeError(f"No supported images extracted from {archive_name}")
