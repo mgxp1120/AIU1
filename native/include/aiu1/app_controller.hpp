@@ -68,6 +68,7 @@ public:
     void setModelPath(const QString& value);
     void setDatasetPath(const QString& value);
     void invalidate_model(const QString& reason);
+    void discoverAndValidateModel();
     void setPreviewInputPath(const QString& value);
     Q_INVOKABLE void refreshDiagnostics();
     Q_INVOKABLE void validateModel();
