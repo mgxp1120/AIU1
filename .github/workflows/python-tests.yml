@@ -24,5 +24,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-train.txt
+      - name: Compile Python sources
+        run: python -m compileall -q aiu1 tools tests
       - name: Run tests
         run: python -m pytest -q
