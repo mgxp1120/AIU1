@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace aiu1 {
 namespace {
@@ -56,7 +57,6 @@ TemporalStats TemporalReconstructor::process(
         previous_input_width_ == input_width && previous_input_height_ == input_height &&
         previous_output_width_ == output_width && previous_output_height_ == output_height;
     TemporalStats stats{};
-    std::vector<float> next_output = current_output_rgb_nchw;
 
     if (compatible) {
         constexpr int blocks_x = (kGridWidth + kBlock - 1) / kBlock;
@@ -129,7 +129,7 @@ TemporalStats TemporalReconstructor::process(
                         const std::size_t plane = static_cast<std::size_t>(channel) * output_plane;
                         const float old_value = previous_output_[plane + src];
                         const float now_value = current_output_rgb_nchw[plane + dst];
-                        next_output[plane + dst] = now_value + (old_value - now_value) * weight;
+                        current_output_rgb_nchw[plane + dst] = now_value + (old_value - now_value) * weight;
                     }
                 }
             }
@@ -140,7 +140,6 @@ TemporalStats TemporalReconstructor::process(
         stats.scene_cut = !previous_luma_.empty();
     }
 
-    current_output_rgb_nchw.swap(next_output);
     previous_luma_ = std::move(luma);
     previous_output_ = current_output_rgb_nchw;
     previous_input_width_ = input_width;
