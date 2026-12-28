@@ -1,7 +1,7 @@
 name: AIU1 experimental model training
 
 on:
-  # Trains once when this workflow is introduced; later runs can be started manually.
+  # Trains once when introduced; later runs can be started manually.
   push:
     branches: ["aiu1/**"]
     paths:
@@ -17,13 +17,13 @@ concurrency:
 
 jobs:
   train-and-export:
-    # HUD-tagged screenshots use anchor-biased crop sampling during training.
-runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       PYTHONUNBUFFERED: "1"
+      PYTHONPATH: "."
     steps:
       - name: Checkout repository including supplied assets
         uses: actions/checkout@v4
