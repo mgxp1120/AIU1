@@ -1,13 +1,63 @@
+# AIU1 — Neural Upscaler experimental
 
-## Automated experimental training
+AIU1 é um projeto em desenvolvimento para reconstrução espacial de imagens de jogos. A prioridade é melhorar detalhes sem criar serrilhado, preservar HUD/mira/textos, manter latência baixa e funcionar em GPUs de entrada. Ainda não é um produto final nem um upscaler em tempo real completo.
 
-A branch-scoped GitHub Actions workflow prepares the repository's 22 game screenshots and the eligible color/albedo maps inside the 12 non-Blender material archives, runs a 10-epoch CPU training pass, evaluates the checkpoint against bicubic on held-out source groups, and exports/verifies 15 fixed ONNX graphs. The output is an **experimental checkpoint**, not a claim of production-quality reconstruction. HUDs present in screenshots are included as image targets; an additional HUD-region loss boost is only applied when actual HUD boxes are annotated in the generated template. The workflow artifact includes the weights, metrics, evaluation report, ONNX files and annotation template. It does not publish weights as a GitHub Release.
+## O que já está implementado
 
+- Rede própria em PyTorch com blocos residuais separáveis, atenção de canal/espacial e cabeças de reconstrução subpixel PixelShuffle 2× e 3×.
+- Três perfis fixos de entrada para saída 1920×1080: 1280×720, 960×540 e 854×480.
+- Cinco níveis: Desativada, Leve, Equilibrada, Alta e Máxima.
+- Pipeline de treino com degradação sintética, AdamW, EMA, checkpoints retomáveis, PSNR/SSIM e comparação com bicúbico em grupos reservados.
+- Preparação dos 22 screenshots e dos pacotes PBR; o primeiro experimento aceitou 91 imagens de albedo/cor e descartou mapas de dados que não devem ser tratados como RGB.
+- Amostragem por grupo de origem, crops orientados por tags de HUD e máscaras fracas de regiões prováveis. Anotações manuais continuam tendo prioridade e peso maior.
+- Exportação de 15 grafos ONNX (3 perfis × 5 potências), C++20/Windows Graphics Capture e runtime ONNX Runtime/DirectML opcional.
+- Prévia de interface Qt 6/QML com configuração de perfis, diagnóstico de GPU/janelas, seleção de ONNX e validação por inferência de teste.
 
-### Additional training-data coverage
+## Treinamento experimental
 
-The preparation allowlist includes plain RGB swatches in the Brick, Dirt, Tile and Wood folders of the bundled SBS_-_Tiny_Texture_Pack_2_-_512x512.zip. Those files do not identify a channel suffix, so this exception is restricted to that exact archive and those four folder names. The normal/roughness/metalness/AO/height/displacement exclusion filter still takes priority. The train/validation split groups those four swatch categories separately so the large pack is not treated as one monolithic source.
+O workflow GitHub Actions executa a preparação local, 60 épocas CPU, avaliação em fontes reservadas, exportação dos 15 ONNX e validação dos grafos. O resultado é publicado como artefato temporário do workflow, não como versão final.
 
-## Native ONNX Runtime/DirectML build
+O primeiro experimento de 10 épocas gerou pesos reais, mas o ganho sobre bicúbico foi praticamente zero (aprox. 0,0005 dB em PSNR). Esse checkpoint é apenas uma linha de base; não deve ser usado como prova de reconstrução avançada.
 
-The Windows CI pins Microsoft.ML.OnnxRuntime.DirectML 1.24.4 from NuGet and compiles the native C++ wrapper against its x64 headers/library. It generates a small ONNX identity graph, runs CPU inference, and probes DirectML adapter 0; if the hosted runner has no usable DirectML adapter, the wrapper must fall back to CPU and still pass. This is a runtime smoke test, not an RX 560 performance test. The current wrapper uses CPU-backed tensor I/O, so the DirectML path still incurs host/device transfers; GPU-resident texture binding remains future work.
+O treinamento usa pares sintéticos: cada imagem HR é reduzida e degradada online para produzir sua entrada LR. Isso não equivale a capturar a mesma cena de jogo em duas resoluções reais. Texturas de albedo ajudam a aprender padrões de superfície, mas não substituem variedade de cenas completas, sombras dinâmicas ou movimento.
+
+### HUD, mira e textos
+
+O catálogo identifica screenshots com tags como hud, first_person_hud, crosshair, minimap_hud, dashboard_hud, inventory_ui e small_text.
+
+- Screenshots marcados recebem crops orientados por nove âncoras da tela para aumentar a chance de amostrar regiões de interface.
+- Tags permitem máscaras fracas de regiões prováveis (por exemplo, centro para mira e cantos superiores para minimapa). Essas máscaras têm intensidade menor porque a posição exata não é conhecida.
+- Retângulos normalizados adicionados manualmente ao template são tratados como rótulos de alta confiança e substituem as priors fracas naquela imagem.
+
+O template é produzido em datasets/aiu1/hud_annotations.template.json dentro do artefato de treino. As imagens HUD também são usadas como alvos RGB mesmo sem máscara, mas a prioridade precisa depende de localização correta.
+
+## Como preparar e treinar localmente
+
+Na raiz do repositório, com Python 3.12:
+
+~~~powershell
+python -m pip install -r requirements-train.txt
+python tools/prepare_training_data.py --assets-root "Imagens e modelos pra IA" --catalog assets/catalog.json --output datasets/aiu1
+python -m aiu1.training.train --data-dir datasets/aiu1 --output-dir runs/aiu1 --epochs 60 --batch-size 4 --patch-size 128 --learning-rate 0.0003 --device cpu --hud-weight 4 --validation-fraction 0.2
+python tools/evaluate_checkpoint.py --checkpoint runs/aiu1/best.pt --data-dir datasets/aiu1 --output runs/aiu1/evaluation.json
+python -m aiu1.inference.export_onnx --checkpoint runs/aiu1/best.pt --output-dir runs/aiu1/onnx
+~~~
+
+A RX 560 não é CUDA. O treino atual usa CPU; o backend DirectML é usado no caminho nativo de inferência, não automaticamente no PyTorch. A qualidade só deve ser considerada suficiente depois de comparar visualmente várias capturas e confirmar ganhos consistentes em dados reservados.
+
+## Interface e núcleo Windows
+
+A prévia Qt 6/QML mostra as três resoluções, cinco níveis, janelas candidatas, adaptadores DXGI, status do ONNX Runtime e permite validar um modelo com uma inferência sintética. O botão de processamento contínuo permanece desativado até a saída final estar ligada.
+
+A camada de captura usa Windows.Graphics.Capture e mantém a textura D3D11 sem fazer readback dentro do callback. O wrapper ONNX Runtime 1.24.4 compila em CI, tenta DirectML e permite fallback CPU. Atualmente a interface não liga cada textura capturada à conversão de tensor, inferência por quadro e apresentação de imagem.
+
+## Ainda falta para chamar de pronto
+
+- Conectar captura, pré-processamento, inferência por quadro e apresentação ao jogo.
+- Remover transferências CPU desnecessárias e construir o caminho GPU-resident/zero-copy.
+- Reconstrução temporal com histórico de quadros, movimento e estabilidade de detalhes.
+- Validação de HUD em coordenadas reais e mais variedade de jogos/capturas.
+- Benchmark de FPS, latência, uso de VRAM e estabilidade na RX 560 física.
+- Testes visuais com artefatos e comparação A/B contra bicúbico/FSR.
+
+A CI compila a prévia da interface e valida o ONNX Runtime em runner Windows. Isso não comprova FPS nem compatibilidade de DirectML na RX 560. A PR permanece draft até a validação do produto.

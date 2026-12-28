@@ -1,64 +1,58 @@
-# AIU1 native core
+# AIU1 — núcleo nativo Windows e interface
 
-This is the native Windows foundation for the future real-time upscaler.
+## Requisitos
 
-## Included
+- Windows 10 1903 ou posterior.
+- Visual Studio 2022 ou posterior com MSVC x64 e Windows SDK.
+- Qt 6.8 com Qt Quick e Qt Quick Controls 2 para compilar a interface.
+- Microsoft.ML.OnnxRuntime.DirectML 1.24.4 para inferência ONNX nativa. O build sem ONNX também é suportado explicitamente.
 
-- C++20 profile definitions mirroring the Python contract (3 fixed resolution modes, 5 AI power levels).
-- A bounded latest-frame queue. Stale pending frames can be explicitly discarded before inference.
-- DXGI adapter enumeration, vendor identification (AMD/NVIDIA/Intel), dedicated VRAM query and D3D11 device creation checks.
-- Win32 enumeration of visible candidate target windows with title, PID and client dimensions.
-- Windows.Graphics.Capture source for a selected HWND. It uses a free-threaded frame pool and exposes the captured D3D11 texture while retaining the frame object. No CPU pixel readback is performed by the capture layer.
-- CMake/CTest native tests and a diagnostics executable.
-- An optional ONNX Runtime inference wrapper with DirectML-first/CPU fallback selection.
-
-## Build (Visual Studio 2022 or later)
+## Build com interface
 
 ~~~powershell
-cmake -S native -B build -A x64
-cmake --build build --config Release --parallel
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\aiu1_diagnostics.exe
+cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON
+cmake --build build/native --config Release --parallel
+ctest --test-dir build/native -C Release --output-on-failure
+windeployqt --release --qmldir native/qml build/native/Release/aiu1_app.exe
+.\build\native\Release\aiu1_app.exe
 ~~~
 
-## Validate an exported model
-
-After configuring the optional ONNX Runtime package, the diagnostics tool can load a model, inspect its IO tensor contract and run one synthetic inference:
+## Build só do diagnóstico (sem Qt)
 
 ~~~powershell
-.\build\Release\aiu1_diagnostics.exe --validate-model .\exported\aiu1_Qualidade_Alta.onnx
+cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=OFF
+cmake --build build/native --config Release --parallel
+ctest --test-dir build/native -C Release --output-on-failure
+.\build\native\Release\aiu1_diagnostics.exe
 ~~~
 
-To request a DirectML adapter (use an index reported by the normal diagnostics output):
+## Habilitar ONNX Runtime + DirectML
+
+Extraia o pacote NuGet oficial Microsoft.ML.OnnxRuntime.DirectML (x64) e passe a pasta do pacote:
 
 ~~~powershell
-.\build\Release\aiu1_diagnostics.exe --validate-model .\exported\aiu1_Qualidade_Alta.onnx --directml-adapter 0
+cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON -DAIU1_ENABLE_ONNXRUNTIME=ON -DAIU1_ORT_ROOT="C:/packages/Microsoft.ML.OnnxRuntime.DirectML.1.24.4"
+cmake --build build/native --config Release --parallel
 ~~~
 
-When the model has dynamic spatial dimensions, the one-shot validation uses the 1280×720 quality input. The command prints the selected backend, IO names/shapes and inference time. A DirectML initialization failure is reported and falls back to CPU.
+A definição AIU1_HAS_ONNXRUNTIME é pública no target porque altera a definição da classe usada pelos consumidores. O CI compila esse caminho real, executa testes nativos, cria um pequeno ONNX Identity, valida inferência CPU e tenta DirectML com fallback CPU explícito.
 
-## Capture requirements and limitations
-
-- Windows 10 version 1903 (build 18362) or newer for HWND-based GraphicsCaptureItem creation.
-- The caller must initialize WinRT/COM on the thread that calls start.
-- The selected HWND must be valid and have a non-zero client size. Minimized/closed windows are not reliable capture targets.
-- The returned texture is a capture-pool resource kept alive by the CapturedD3D11Frame frame handle. Consumers must release frames promptly; the queue is bounded to two pending frames and wait_get_latest drops older queued frames.
-- This capture layer does not yet resize/present a destination swap chain, run ONNX inference for each captured frame, or make the game render at a chosen internal resolution. The game must be configured separately.
-- Anti-cheat protected and exclusive-fullscreen behavior remains game/OS dependent; no injection or hooks are used.
-
-## ONNX Runtime inference layer
-
-OnnxRuntimeEngine supports one FP32 NCHW RGB input and one FP32 NCHW RGB output. When a DirectML adapter index is supplied, it attempts DirectML session creation first and falls back to CPU if provider/session creation fails. It records exported tensor names and shapes, validates the model contract at load time, and rejects fixed-shape mismatches before inference.
-
-The exported PyTorch graphs use input name "image" and output name "upscaled". The native engine validates batch-one NCHW RGB layout, FP32 type and static shape compatibility. Model dimensions may be dynamic where the exporter declares them dynamic.
-
-The first implementation uses CPU-backed input/output tensors. DirectML may accelerate graph execution, but this is not a GPU-resident zero-copy pipeline; frame readback, input normalization, output upload and presentation are not yet connected.
-
-The default CI build compiles the explicit unavailable-runtime stub so the native platform layer remains buildable without bundling third-party binaries. To enable real ONNX inference, extract the official Microsoft.ML.OnnxRuntime.DirectML NuGet package and configure:
+## Validar um modelo
 
 ~~~powershell
-cmake -S native -B build -A x64 -DAIU1_ENABLE_ONNXRUNTIME=ON -DAIU1_ORT_ROOT="C:/path/to/extracted/package"
-cmake --build build --config Release --parallel
+.\build\native\Release\aiu1_diagnostics.exe --validate-model .\runs\aiu1\onnx\aiu1_Qualidade_Alta.onnx
+.\build\native\Release\aiu1_diagnostics.exe --validate-model .\runs\aiu1\onnx\aiu1_Qualidade_Alta.onnx --directml-adapter 0
 ~~~
 
-The package's native include, import library and runtime DLL must be present under the expected NuGet layout. This option is deliberately explicit: no unverified runtime binary is downloaded or silently bundled by the project.
+## Arquitetura presente
+
+- C++20, DXGI, enumeração de GPUs/adaptadores e catálogo de janelas.
+- Windows.Graphics.Capture com frame pool free-threaded e fila limitada de duas imagens pendentes.
+- Wrapper ONNX Runtime FP32 NCHW RGB, tentativa DirectML e fallback CPU.
+- Qt 6/QML com painel de configuração, diagnóstico, seleção ONNX e inferência sintética de validação.
+
+## Limitações importantes
+
+A captura mantém a textura D3D11 e não faz readback no callback. Porém, o wrapper ONNX usa tensores CPU-backed: o caminho DirectML atual ainda pode transferir dados entre host e GPU. Ainda não estão ligados ao fluxo contínuo o readback/conversão da textura, inferência por frame, swap chain/overlay e apresentação. Não há zero-copy, reconstrução temporal ou benchmark físico na RX 560. A interface é uma prévia de controle e diagnóstico; o botão de processamento contínuo está deliberadamente desativado.
+
+O funcionamento de Windows.Graphics.Capture depende do sistema e do tipo de janela. Jogos protegidos por anti-cheat ou exclusive fullscreen podem limitar a captura. O projeto não injeta código nem usa hooks no processo do jogo.
