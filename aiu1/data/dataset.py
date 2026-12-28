@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 import torch
 from PIL import Image, ImageOps, ImageDraw
-from torch import Tensor
 from torch.utils.data import Dataset
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -103,17 +102,17 @@ class ImageFolderDataset(Dataset):
             new_size = (max(self.patch_size, round(image.width * ratio)),
                         max(self.patch_size, round(image.height * ratio)))
             image = image.resize(new_size, Image.Resampling.LANCZOS)
-        max_left, max_top = image.width - self.patch_size, image.height - self.patch_size
+        resized_width, resized_height = image.size
+        max_left, max_top = resized_width - self.patch_size, resized_height - self.patch_size
         if self.augment:
             left, top = random.randint(0, max_left), random.randint(0, max_top)
         else:
             left, top = max_left // 2, max_top // 2
         crop_box = (left, top, left + self.patch_size, top + self.patch_size)
-        image = image.crop(crop_box)
 
-        hud_mask = Image.new("L", image.size, 0)
+        hud_mask = Image.new("L", (resized_width, resized_height), 0)
         if record.get("hud_regions"):
-            scale_x, scale_y = image.width / original_width, image.height / original_height
+            scale_x, scale_y = resized_width / original_width, resized_height / original_height
             draw = ImageDraw.Draw(hud_mask)
             for region in record["hud_regions"]:
                 if not isinstance(region, (list, tuple)) or len(region) != 4:
@@ -121,10 +120,10 @@ class ImageFolderDataset(Dataset):
                 x, y, width, height = (float(v) for v in region)
                 if min(x, y, width, height) < 0 or x + width > 1.0001 or y + height > 1.0001:
                     raise ValueError(f"HUD rectangles must be normalized xywh values in [0,1]: {path}")
-                x0, y0 = round(x * original_width * scale_x) - left, round(y * original_height * scale_y) - top
-                x1, y1 = round((x + width) * original_width * scale_x) - left, round((y + height) * original_height * scale_y) - top
-                draw.rectangle((max(0, x0), max(0, y0),
-                                min(self.patch_size - 1, x1), min(self.patch_size - 1, y1)), fill=255)
+                x0, y0 = round(x * original_width * scale_x), round(y * original_height * scale_y)
+                x1, y1 = round((x + width) * original_width * scale_x), round((y + height) * original_height * scale_y)
+                draw.rectangle((x0, y0, x1, y1), fill=255)
+        image = image.crop(crop_box)
         hud_mask = hud_mask.crop(crop_box)
         if self.augment and random.random() < 0.5:
             image, hud_mask = ImageOps.mirror(image), ImageOps.mirror(hud_mask)
