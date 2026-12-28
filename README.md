@@ -20,6 +20,15 @@ O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao long
 
 O primeiro experimento de 10 épocas gerou pesos reais, mas o ganho sobre bicúbico foi praticamente zero (aprox. 0,0005 dB em PSNR). Esse checkpoint é apenas uma linha de base; não deve ser usado como prova de reconstrução avançada.
 
+
+### Resultado do retreinamento completo (28/12/2026)
+
+O workflow `AIU1 full dataset retraining` concluiu 40 épocas em CPU e publicou 15 modelos ONNX no artefato `aiu1-trained-experimental-model` (execução GitHub Actions 52250025808). A preparação registrou 417 imagens: 256 DIV2K, 91 mapas de albedo/cor, 48 imagens externas CC0 do Poly Haven e 22 screenshots; 341 grupos de origem. A validação reservou 87 imagens e comparou cada potência com bicúbico usando a mesma entrada LR sintética.
+
+Ganhos medidos de PSNR sobre bicúbico: Qualidade +0,348 a +0,365 dB; Equilibrado +0,355 a +0,363 dB; Desempenho +0,073 a +0,080 dB. Os ganhos de SSIM foram, respectivamente, aproximadamente +0,010 a +0,011, +0,014 a +0,015 e +0,0028 a +0,0030. Isso é uma melhoria mensurável neste conjunto, mas ainda modesta. O próprio relatório classifica a validação como pequena e diagnóstica, não como benchmark de generalização.
+
+Nenhuma screenshot teve retângulos HUD anotados manualmente nesta execução (0 imagens anotadas); apenas priors fracas foram usadas em 11 imagens de treino. A CI verificou a estrutura dos 15 grafos ONNX, mas o workflow Windows ainda não executou os 15 modelos treinados no ONNX Runtime nem mediu desempenho na RX 560. A qualidade visual e a compatibilidade em jogos reais continuam pendentes.
+
 O treinamento usa pares sintéticos: cada imagem HR é reduzida e degradada online para produzir sua entrada LR. Isso não equivale a capturar a mesma cena de jogo em duas resoluções reais. Texturas de albedo ajudam a aprender padrões de superfície, mas não substituem variedade de cenas completas, sombras dinâmicas ou movimento.
 
 ### HUD, mira e textos
