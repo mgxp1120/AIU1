@@ -21,9 +21,11 @@ class ImageFolderDataset(Dataset[Tensor]):
         split: str = "train",
         validation_fraction: float = 0.1,
         seed: int = 2026,
+        augment: bool | None = None,
     ) -> None:
         self.root = Path(root)
         self.patch_size = int(patch_size)
+        self.augment = (split == "train") if augment is None else augment
         if self.patch_size < 32:
             raise ValueError("patch_size must be at least 32.")
         if split not in {"train", "validation", "all"}:
@@ -71,15 +73,24 @@ class ImageFolderDataset(Dataset[Tensor]):
                     max(self.patch_size, round(image.height * ratio)),
                 )
                 image = image.resize(new_size, Image.Resampling.LANCZOS)
-            left = random.randint(0, image.width - self.patch_size)
-            top = random.randint(0, image.height - self.patch_size)
+
+            max_left = image.width - self.patch_size
+            max_top = image.height - self.patch_size
+            if self.augment:
+                left = random.randint(0, max_left)
+                top = random.randint(0, max_top)
+            else:
+                # Stable center crop makes validation repeatable across epochs.
+                left = max_left // 2
+                top = max_top // 2
             image = image.crop(
                 (left, top, left + self.patch_size, top + self.patch_size)
             )
-            if random.random() < 0.5:
+            if self.augment and random.random() < 0.5:
                 image = ImageOps.mirror(image)
-            if random.random() < 0.5:
+            if self.augment and random.random() < 0.5:
                 image = ImageOps.flip(image)
+
             data = torch.frombuffer(bytearray(image.tobytes()), dtype=torch.uint8)
             data = data.view(self.patch_size, self.patch_size, 3)
             return data.permute(2, 0, 1).contiguous().float().div_(255.0)
