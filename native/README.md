@@ -28,3 +28,26 @@ ctest --test-dir build -C Release --output-on-failure
 - The returned texture is a capture-pool resource kept alive by the CapturedD3D11Frame frame handle. Consumers must release frames promptly; the queue is bounded to two pending frames and wait_get_latest drops older queued frames.
 - This capture layer does not yet resize/present a destination swap chain, run ONNX inference, or make the game render at a chosen internal resolution. The game must be configured separately.
 - Anti-cheat protected and exclusive-fullscreen behavior remains game/OS dependent; no injection or hooks are used.
+
+
+## ONNX Runtime inference layer
+
+`OnnxRuntimeEngine` provides a native FP32 tensor inference API with one input
+and one output. If a DirectML adapter index is supplied, it attempts DirectML
+session creation first and falls back to CPU if provider/session creation fails.
+This initial implementation uses CPU-backed input/output tensors; it is not a
+GPU-resident zero-copy pipeline and should not be described as such.
+
+The default CI build compiles the explicit unavailable-runtime stub so the
+native platform layer remains buildable without bundling third-party binaries.
+To enable real ONNX inference, extract the official
+`Microsoft.ML.OnnxRuntime.DirectML` NuGet package and configure:
+
+```powershell
+cmake -S native -B build -A x64 -DAIU1_ENABLE_ONNXRUNTIME=ON -DAIU1_ORT_ROOT="C:/path/to/extracted/package"
+cmake --build build --config Release --parallel
+```
+
+The package's native include, import library and runtime DLL must be present
+under the expected NuGet layout. This option is deliberately explicit: no
+unverified runtime binary is downloaded or silently bundled by the project.

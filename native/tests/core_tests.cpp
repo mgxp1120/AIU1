@@ -1,5 +1,6 @@
 #include "aiu1/config.hpp"
 #include "aiu1/frame_queue.hpp"
+#include "aiu1/onnx_runtime.hpp"
 
 #include <cassert>
 #include <iostream>
@@ -9,6 +10,10 @@ int main() {
     using namespace aiu1;
 
     static_assert(kResolutionProfiles.size() == 3);
+#if !defined(AIU1_HAS_ONNXRUNTIME)
+    assert(!OnnxRuntimeEngine::is_compiled());
+    assert(OnnxRuntimeEngine::available_providers().empty());
+#endif
     static_assert(kPowerProfiles.size() == 5);
     assert(resolution_profile(ResolutionMode::Quality).input_width == 1280);
     assert(resolution_profile(ResolutionMode::Balanced).input_height == 540);
