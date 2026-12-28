@@ -7,6 +7,7 @@ endif()
 
 add_library(aiu1_native_core
     src/gpu_device.cpp
+    src/window_catalog.cpp
 )
 target_include_directories(aiu1_native_core PUBLIC include)
 target_compile_features(aiu1_native_core PUBLIC cxx_std_20)

@@ -1,5 +1,6 @@
 #include "aiu1/config.hpp"
 #include "aiu1/gpu_device.hpp"
+#include "aiu1/window_catalog.hpp"
 
 #include <iomanip>
 #include <iostream>
@@ -53,11 +54,19 @@ int wmain() {
         }
     }
 
+    const auto windows = aiu1::enumerate_target_windows();
+    std::wcout << L"\nJanelas candidatas para captura: " << windows.size() << L"\n";
+    for (const auto& window : windows) {
+        std::wcout << L"  " << window.title
+                   << L" [" << window.client_width << L"x" << window.client_height
+                   << L", PID " << window.process_id << L"]\n";
+    }
+
     if (adapters.empty()) {
         std::wcout << L"\nNenhum adaptador DXGI enumerável. A futura aplicação deverá "
                       L"oferecer fallback explícito para CPU.\n";
     }
-    std::wcout << L"\nDiagnóstico concluído. Este executável não captura jogos nem "
-                  L"executa inferência neural.\n";
+    std::wcout << L"\nDiagnóstico concluído. Este executável enumera hardware e janelas; "
+                  L"não captura jogos nem executa inferência neural.\n";
     return 0;
 }
