@@ -280,6 +280,7 @@ void AppController::setDatasetPath(const QString& value) {
     emit datasetPathChanged();
 }
 
+// Keep model selection aligned with the active profile without manual file browsing.
 void AppController::discoverAndValidateModel() {
     if (!OnnxRuntimeEngine::is_compiled()) return;
 
