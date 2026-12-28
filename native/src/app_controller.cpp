@@ -614,6 +614,9 @@ void AppController::startLiveProcessing() {
             std::vector<float> input(input_plane * 3u);
             std::uint64_t processed = 0;
             std::uint64_t last_sequence = 0;
+            // Per-stage CPU timings over one-second windows (not GPU timestamps).
+            std::array<double, 5> stage_sum_ms{};
+            std::array<double, 5> stage_max_ms{};
             auto report_time = std::chrono::steady_clock::now();
             auto last_preview_time = report_time;
             const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -627,12 +630,17 @@ void AppController::startLiveProcessing() {
             }, Qt::QueuedConnection);
 
             while (!live_stop_.load()) {
+                const auto capture_stage_start = std::chrono::steady_clock::now();
                 auto captured = capture.try_get_latest();
                 if (captured.has_value() && captured->sequence != last_sequence) {
                     last_sequence = captured->sequence;
                     if (captured->texture) readback.submit(captured->texture.Get(), captured->sequence);
                 }
+                const double capture_stage_ms =
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - capture_stage_start).count();
 
+                const auto readback_stage_start = std::chrono::steady_clock::now();
                 auto readback_frame = readback.try_take_latest();
                 if (!readback_frame.has_value()) {
                     if (!capture.is_running() && capture.last_error() != 0)
@@ -641,6 +649,10 @@ void AppController::startLiveProcessing() {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                     continue;
                 }
+                const double readback_stage_ms =
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - readback_stage_start).count();
+                const auto preprocess_stage_start = std::chrono::steady_clock::now();
                 QImage bgra = std::move(readback_frame->image);
 
                 QImage prepared = bgra.convertToFormat(QImage::Format_RGB888)
@@ -656,6 +668,9 @@ void AppController::startLiveProcessing() {
                     }
                 }
 
+                const double preprocess_ms =
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - preprocess_stage_start).count();
                 QElapsedTimer inference_timer;
                 inference_timer.start();
                 const auto output = engine.run(input.data(), input.size(), input_shape);
@@ -671,8 +686,19 @@ void AppController::startLiveProcessing() {
 
                 // The overlay consumes the model's NCHW tensor directly. Build
                 // a QImage only for the slow diagnostic preview, not per frame.
+                const auto overlay_stage_start = std::chrono::steady_clock::now();
                 overlay.present(target, output.values.data(), out_width, out_height);
+                const double overlay_ms =
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - overlay_stage_start).count();
 
+                const std::array<double, 5> frame_stages{
+                    capture_stage_ms, readback_stage_ms, preprocess_ms, inference_ms, overlay_ms
+                };
+                for (std::size_t stage = 0; stage < frame_stages.size(); ++stage) {
+                    stage_sum_ms[stage] += frame_stages[stage];
+                    stage_max_ms[stage] = std::max(stage_max_ms[stage], frame_stages[stage]);
+                }
                 const auto now = std::chrono::steady_clock::now();
                 if (now - last_preview_time >= std::chrono::milliseconds(500)) {
                     QImage rendered(out_width, out_height, QImage::Format_ARGB32_Premultiplied);
@@ -714,15 +740,24 @@ void AppController::startLiveProcessing() {
                     const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - report_time).count();
                     const double fps = elapsed_ms > 0
                         ? static_cast<double>(processed) * 1000.0 / static_cast<double>(elapsed_ms) : 0.0;
-                    const QString status = QStringLiteral("Capturando · %1 FPS processados · %2 frames descartados na captura · %3 descartados no readback · %4")
-                        .arg(fps, 0, 'f', 1).arg(capture.dropped_frames())
-                        .arg(readback.dropped_submissions())
+                    const double samples = static_cast<double>(std::max<std::uint64_t>(processed, 1));
+                    const auto avg = [&](std::size_t stage) { return stage_sum_ms[stage] / samples; };
+                    const QString status = QStringLiteral(
+                        "Capturando · %1 FPS · média ms [captura %2 | readback %3 | preparo %4 | IA %5 | overlay %6] · pico IA/overlay %7/%8 ms · descartes %9/%10 · %11")
+                        .arg(fps, 0, 'f', 1)
+                        .arg(avg(0), 0, 'f', 2).arg(avg(1), 0, 'f', 2)
+                        .arg(avg(2), 0, 'f', 2).arg(avg(3), 0, 'f', 2)
+                        .arg(avg(4), 0, 'f', 2)
+                        .arg(stage_max_ms[3], 0, 'f', 2).arg(stage_max_ms[4], 0, 'f', 2)
+                        .arg(capture.dropped_frames()).arg(readback.dropped_submissions())
                         .arg(QString::fromStdString(engine.active_backend()));
                     QMetaObject::invokeMethod(this, [this, status]() {
                         capture_status_ = status;
                         emit captureChanged();
                     }, Qt::QueuedConnection);
                     processed = 0;
+                    stage_sum_ms.fill(0.0);
+                    stage_max_ms.fill(0.0);
                     report_time = now;
                 }
             }
