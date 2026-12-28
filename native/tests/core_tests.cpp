@@ -11,7 +11,7 @@
 #include <vector>
 int main() {
     using namespace aiu1;
-    static_assert(kResolutionProfiles.size() == 3);
+    static_assert(kResolutionProfiles.size() == 4);
 #if defined(AIU1_HAS_ONNXRUNTIME)
     assert(OnnxRuntimeEngine::is_compiled());
     const auto providers = OnnxRuntimeEngine::available_providers();
@@ -25,7 +25,7 @@ int main() {
     static_assert(kPowerProfiles.size() == 5);
     assert(resolution_profile(ResolutionMode::Quality).input_width == 1280);
     assert(resolution_profile(ResolutionMode::Balanced).input_height == 540);
-    assert(resolution_profile(ResolutionMode::Performance).input_width == 854);
+    assert(resolution_profile(ResolutionMode::Performance).input_width == 854);\n    assert(resolution_profile(ResolutionMode::UltraPerformance).input_width == 640);\n    assert(resolution_profile(ResolutionMode::UltraPerformance).input_height == 360);
     assert(power_profile(AiPower::Maximum).use_max_refinement);
     assert(power_profile(AiPower::Light).active_blocks == 2);
     const std::vector<std::int64_t> fixed{1, 3, 720, 1280};
