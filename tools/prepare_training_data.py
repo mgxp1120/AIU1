@@ -76,6 +76,9 @@ def main() -> None:
     args = parser.parse_args()
     if args.max_image_mb < 1:
         raise SystemExit("--max-image-mb must be at least 1.")
+    # Read annotations before a previous generated dataset is cleared. This
+    # allows editing the generated template and reusing it on the next run.
+    annotations = load_annotations(args.hud_annotations)
     assets_root, output = args.assets_root.resolve(), args.output.resolve()
     if not assets_root.is_dir():
         raise SystemExit(f"Assets directory not found: {assets_root}")
@@ -90,7 +93,6 @@ def main() -> None:
     images_dir = output / "images"
     images_dir.mkdir()
 
-    annotations = load_annotations(args.hud_annotations)
     catalog: dict[str, Any] = {}
     if args.catalog.is_file():
         catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
@@ -102,7 +104,6 @@ def main() -> None:
             for p in assets_root.rglob("*")
             if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS and "materiais AIU1" not in p.parts
         ]
-
     records: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     screenshot_count = 0

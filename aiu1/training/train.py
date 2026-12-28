@@ -4,9 +4,10 @@ import argparse
 import copy
 import json
 import random
+from collections import Counter
 from pathlib import Path
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 from aiu1.data.dataset import ImageFolderDataset
 from aiu1.data.degradation import degrade_batch
 from aiu1.models import AIU1Net
@@ -43,8 +44,9 @@ class ModelEMA:
             parameter.requires_grad_(False)
     @torch.no_grad()
     def update(self, source: torch.nn.Module) -> None:
+        source_state = source.state_dict()
         for key, value in self.model.state_dict().items():
-            incoming = source.state_dict()[key].detach()
+            incoming = source_state[key].detach()
             if value.is_floating_point():
                 value.mul_(self.decay).add_(incoming, alpha=1.0 - self.decay)
             else:
@@ -96,6 +98,15 @@ def main() -> None:
                                    seed=args.seed, return_metadata=True)
     val_set = ImageFolderDataset(args.data_dir, patch_size=args.patch_size, split="validation",
                                  seed=args.seed, return_metadata=True, augment=False)
+
+    # Equalize total sampling weight per original source group. This prevents
+    # an archive with dozens of similar texture maps from drowning out screenshots.
+    group_counts = Counter(str(r.get("source_group") or r["path"]) for r in train_set.records)
+    sample_weights = torch.tensor(
+        [1.0 / group_counts[str(r.get("source_group") or r["path"])] for r in train_set.records],
+        dtype=torch.double,
+    )
+    sampler = WeightedRandomSampler(sample_weights, num_samples=len(train_set), replacement=True)
     loader_options = {
         "batch_size": args.batch_size, "num_workers": max(0, args.workers),
         "pin_memory": device.type == "cuda", "drop_last": len(train_set) >= args.batch_size,
@@ -103,7 +114,7 @@ def main() -> None:
     if args.workers > 0:
         loader_options["persistent_workers"] = True
         loader_options["prefetch_factor"] = 2
-    train_loader = DataLoader(train_set, shuffle=True, **loader_options)
+    train_loader = DataLoader(train_set, sampler=sampler, shuffle=False, **loader_options)
     val_loader = DataLoader(val_set, batch_size=args.batch_size, shuffle=False,
                             num_workers=max(0, args.workers), pin_memory=device.type == "cuda")
     output_dir = Path(args.output_dir)
@@ -159,6 +170,8 @@ def main() -> None:
             "validation": validation, "learning_rate": optimizer.param_groups[0]["lr"],
             "device": str(device), "hud_weight": args.hud_weight,
             "train_images": len(train_set), "validation_images": len(val_set),
+            "train_source_groups": len(group_counts),
+            "hud_annotated_train_images": sum(bool(r.get("hud_regions")) for r in train_set.records),
         }
         with metrics_path.open("a", encoding="utf-8") as log:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
