@@ -623,8 +623,8 @@ void AppController::startLiveProcessing() {
             std::uint64_t processed = 0;
             std::uint64_t last_sequence = 0;
             // Per-stage CPU timings over one-second windows (not GPU timestamps).
-            std::array<double, 6> stage_sum_ms{};
-            std::array<double, 6> stage_max_ms{};
+            std::array<double, 7> stage_sum_ms{};
+            std::array<double, 7> stage_max_ms{};
             auto report_time = std::chrono::steady_clock::now();
             auto last_preview_time = report_time;
             const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -688,8 +688,11 @@ void AppController::startLiveProcessing() {
                     output.values.size() != 3u * 1920u * 1080u)
                     throw std::runtime_error("O modelo retornou dimensões inesperadas; saída 1920×1080 obrigatória.");
 
+                const auto temporal_start = std::chrono::steady_clock::now();
                 const auto temporal_stats = temporal.process(
                     input.data(), input_width, input_height, output.values, 1920, 1080);
+                const double temporal_ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - temporal_start).count();
 
                 ++processed;
                 constexpr int out_width = 1920;
@@ -706,7 +709,7 @@ void AppController::startLiveProcessing() {
 
                 const std::array<double, 6> frame_stages{
                     capture_stage_ms, gpu_copy_latency_ms, readback_stage_ms,
-                    preprocess_ms, inference_ms, overlay_ms
+                    preprocess_ms, inference_ms, temporal_ms, overlay_ms
                 };
                 for (std::size_t stage = 0; stage < frame_stages.size(); ++stage) {
                     stage_sum_ms[stage] += frame_stages[stage];
@@ -761,12 +764,14 @@ void AppController::startLiveProcessing() {
                     const double samples = static_cast<double>(std::max<std::uint64_t>(processed, 1));
                     const auto avg = [&](std::size_t stage) { return stage_sum_ms[stage] / samples; };
                     const QString status = QStringLiteral(
-                        "Capturando · %1 FPS · média ms [captura %2 | fila GPU %3 | leitura CPU %4 | preparo %5 | IA %6 | overlay %7] · pico IA/overlay %8/%9 ms · descartes %10/%11 · %12")
+                        "Capturando · %1 FPS · média ms [captura %2 | fila GPU %3 | leitura CPU %4 | preparo %5 | IA %6 | temporal %7 | overlay %8] · picos IA/temporal/overlay %9/%10/%11 ms · descartes %12/%13 · %14")
                         .arg(fps, 0, 'f', 1)
                         .arg(avg(0), 0, 'f', 2).arg(avg(1), 0, 'f', 2)
                         .arg(avg(2), 0, 'f', 2).arg(avg(3), 0, 'f', 2)
                         .arg(avg(4), 0, 'f', 2).arg(avg(5), 0, 'f', 2)
+                        .arg(avg(6), 0, 'f', 2)
                         .arg(stage_max_ms[4], 0, 'f', 2).arg(stage_max_ms[5], 0, 'f', 2)
+                        .arg(stage_max_ms[6], 0, 'f', 2)
                         .arg(capture.dropped_frames()).arg(readback.dropped_submissions())
                         .arg(QString::fromStdString(engine.active_backend()));
                     QMetaObject::invokeMethod(this, [this, status]() {
