@@ -17,7 +17,10 @@ target_compile_definitions(aiu1_native_core PUBLIC
     _UNICODE
 )
 target_compile_options(aiu1_native_core PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive- /Zc:__cplusplus /EHsc>
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+    $<$<CXX_COMPILER_ID:MSVC>:/permissive->
+    $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>
+    $<$<CXX_COMPILER_ID:MSVC>:/EHsc>
 )
 target_link_libraries(aiu1_native_core PUBLIC d3d11 dxgi dxguid)
 
