@@ -92,7 +92,11 @@ TemporalStats TemporalReconstructor::process(
                         }
                         if (samples) error /= static_cast<float>(samples);
                         else error = 1.0f;
-                        if (error < best_error) {
+                        const int candidate_distance = dx * dx + dy * dy;
+                        const int best_distance = best_dx * best_dx + best_dy * best_dy;
+                        if (error < best_error - 1.0e-6f ||
+                            (std::abs(error - best_error) <= 1.0e-6f &&
+                             candidate_distance < best_distance)) {
                             best_error = error; best_dx = dx; best_dy = dy;
                         }
                     }
@@ -120,7 +124,11 @@ TemporalStats TemporalReconstructor::process(
                         }
                         if (samples) error /= static_cast<float>(samples);
                         else error = 1.0f;
-                        if (error < reverse_error) {
+                        const int candidate_distance = rdx * rdx + rdy * rdy;
+                        const int best_distance = reverse_dx * reverse_dx + reverse_dy * reverse_dy;
+                        if (error < reverse_error - 1.0e-6f ||
+                            (std::abs(error - reverse_error) <= 1.0e-6f &&
+                             candidate_distance < best_distance)) {
                             reverse_error = error;
                             reverse_dx = rdx;
                             reverse_dy = rdy;
