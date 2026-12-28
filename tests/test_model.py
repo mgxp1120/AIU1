@@ -5,7 +5,7 @@ from aiu1.models import AIU1Net
 
 
 def test_profile_and_power_counts_are_exact():
-    assert len(RESOLUTION_MODES) == 3
+    assert len(RESOLUTION_MODES) == 4
     assert len(POWER_LEVELS) == 5
 
 
@@ -83,9 +83,9 @@ def test_icnr_initialization_ties_subpixel_phases():
         assert torch.allclose(biases, biases[:, :1].expand_as(biases))
 
 
-def test_three_real_resolution_profiles_produce_1080p():
+def test_four_real_resolution_profiles_produce_1080p():
     model = AIU1Net(channels=8).eval()
-    examples = ((1280, 720), (960, 540), (854, 480))
+    examples = ((1280, 720), (960, 540), (854, 480), (640, 360))
     with torch.inference_mode():
         for width, height in examples:
             source = torch.rand(1, 3, height // 20, width // 20)
