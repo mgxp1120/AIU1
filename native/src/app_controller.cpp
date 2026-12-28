@@ -50,6 +50,7 @@ QString providers_text(const std::vector<std::string>& providers) {
 struct ReadbackFrame {
     QImage image;
     std::uint64_t sequence{0};
+    double gpu_copy_latency_ms{0.0};
 };
 
 // D3D11 staging ring: CopyResource is queued on the GPU, then Map is attempted
@@ -83,6 +84,7 @@ public:
             context_->CopyResource(slot.staging.Get(), source);
             context_->End(slot.ready_query.Get());
             slot.sequence = sequence;
+            slot.submitted_at = std::chrono::steady_clock::now();
             slot.pending = true;
             next_slot_ = (index + 1u) % slots_.size();
             return true;
@@ -137,7 +139,10 @@ public:
         for (std::size_t index = 0; index < slots_.size(); ++index) {
             if (ready[index]) slots_[index].pending = false;
         }
-        return ReadbackFrame{std::move(image), latest_sequence};
+        const double gpu_copy_latency_ms =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - chosen.submitted_at).count();
+        return ReadbackFrame{std::move(image), latest_sequence, gpu_copy_latency_ms};
     }
 
     std::uint64_t dropped_submissions() const noexcept { return dropped_submissions_; }
@@ -148,6 +153,7 @@ private:
         Microsoft::WRL::ComPtr<ID3D11Query> ready_query;
         D3D11_TEXTURE2D_DESC desc{};
         std::uint64_t sequence{0};
+        std::chrono::steady_clock::time_point submitted_at{};
         bool pending{false};
     };
 
@@ -615,8 +621,8 @@ void AppController::startLiveProcessing() {
             std::uint64_t processed = 0;
             std::uint64_t last_sequence = 0;
             // Per-stage CPU timings over one-second windows (not GPU timestamps).
-            std::array<double, 5> stage_sum_ms{};
-            std::array<double, 5> stage_max_ms{};
+            std::array<double, 6> stage_sum_ms{};
+            std::array<double, 6> stage_max_ms{};
             auto report_time = std::chrono::steady_clock::now();
             auto last_preview_time = report_time;
             const QString cache_root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -652,6 +658,7 @@ void AppController::startLiveProcessing() {
                 const double readback_stage_ms =
                     std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - readback_stage_start).count();
+                const double gpu_copy_latency_ms = readback_frame->gpu_copy_latency_ms;
                 const auto preprocess_stage_start = std::chrono::steady_clock::now();
                 QImage bgra = std::move(readback_frame->image);
 
@@ -692,8 +699,9 @@ void AppController::startLiveProcessing() {
                     std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - overlay_stage_start).count();
 
-                const std::array<double, 5> frame_stages{
-                    capture_stage_ms, readback_stage_ms, preprocess_ms, inference_ms, overlay_ms
+                const std::array<double, 6> frame_stages{
+                    capture_stage_ms, gpu_copy_latency_ms, readback_stage_ms,
+                    preprocess_ms, inference_ms, overlay_ms
                 };
                 for (std::size_t stage = 0; stage < frame_stages.size(); ++stage) {
                     stage_sum_ms[stage] += frame_stages[stage];
@@ -743,12 +751,12 @@ void AppController::startLiveProcessing() {
                     const double samples = static_cast<double>(std::max<std::uint64_t>(processed, 1));
                     const auto avg = [&](std::size_t stage) { return stage_sum_ms[stage] / samples; };
                     const QString status = QStringLiteral(
-                        "Capturando · %1 FPS · média ms [captura %2 | readback %3 | preparo %4 | IA %5 | overlay %6] · pico IA/overlay %7/%8 ms · descartes %9/%10 · %11")
+                        "Capturando · %1 FPS · média ms [captura %2 | fila GPU %3 | leitura CPU %4 | preparo %5 | IA %6 | overlay %7] · pico IA/overlay %8/%9 ms · descartes %10/%11 · %12")
                         .arg(fps, 0, 'f', 1)
                         .arg(avg(0), 0, 'f', 2).arg(avg(1), 0, 'f', 2)
                         .arg(avg(2), 0, 'f', 2).arg(avg(3), 0, 'f', 2)
-                        .arg(avg(4), 0, 'f', 2)
-                        .arg(stage_max_ms[3], 0, 'f', 2).arg(stage_max_ms[4], 0, 'f', 2)
+                        .arg(avg(4), 0, 'f', 2).arg(avg(5), 0, 'f', 2)
+                        .arg(stage_max_ms[4], 0, 'f', 2).arg(stage_max_ms[5], 0, 'f', 2)
                         .arg(capture.dropped_frames()).arg(readback.dropped_submissions())
                         .arg(QString::fromStdString(engine.active_backend()));
                     QMetaObject::invokeMethod(this, [this, status]() {
