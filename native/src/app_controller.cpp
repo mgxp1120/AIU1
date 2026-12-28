@@ -664,7 +664,6 @@ void AppController::startLiveProcessing() {
                     output.values.size() != 3u * 1920u * 1080u)
                     throw std::runtime_error("O modelo retornou dimensões inesperadas; saída 1920×1080 obrigatória.");
 
-                const auto now = std::chrono::steady_clock::now();
                 ++processed;
                 constexpr int out_width = 1920;
                 constexpr int out_height = 1080;
@@ -674,6 +673,7 @@ void AppController::startLiveProcessing() {
                 // a QImage only for the slow diagnostic preview, not per frame.
                 overlay.present(target, output.values.data(), out_width, out_height);
 
+                const auto now = std::chrono::steady_clock::now();
                 if (now - last_preview_time >= std::chrono::milliseconds(500)) {
                     QImage rendered(out_width, out_height, QImage::Format_ARGB32_Premultiplied);
                     if (rendered.isNull()) throw std::runtime_error("Falha ao alocar a prévia reconstruída.");
