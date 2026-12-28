@@ -1,0 +1,416 @@
+{
+  "schema_version": 1,
+  "based_on_branch": "main",
+  "based_on_commit": "5e03fbca76e23ccf32ebbc519ead1004aca5623a",
+  "images": [
+    {
+      "path": "Imagens e modelos pra IA/-w3v9fn4ys4mOrCJLxAqznOO_3Foas94klRXYZUa3sGxlgWoy7g4YBjcAN6GF3lhNn1BXheKaJAiC_0NPtJ5W5JVHilpdZOs6SkdOd8JXHbZ0fZRyY4lQ5xHYONIB3h1FFw4qzL4v5d1VRL9GF0oeKDrLJJQBpfw2dYHWM4yLMQkWjjRAEnmv3owQRUrmN-H.jfif",
+      "bytes": 144901,
+      "git_blob_sha1": "370a21d454554ae4503a5a5ab8ed7ce63a87d170",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "forest",
+        "dirt_road",
+        "horse",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/20WUz242Oh69szEZI7vXECP426POX5VZ7gO-tTXN-tc9NZyaQrKulBNwv4qZ6JeyNHLF8vUhwPFOsQVgUP3BpFFXtNJt-PaOs0PwE6IA9F-_CoOPXxT7Mkgq_ifP_21Le47BUaFFL3lo8iM_ds-EBwDPufifVCaWnPe1FF6NeUSYxQ8fUmPIyut110OJnJgQ.jfif",
+      "bytes": 172551,
+      "git_blob_sha1": "27227449ba718a620783968be9f339c0df1f8540",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "underwater",
+        "coral",
+        "particles",
+        "first_person_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/2WLRXEyeB72AHbsYjU-9o4A48Nsg8UCDcSP2twIwWdRw9juFZLhLuiMG5wXMV3MdRrshOpKRgF6Q9r7v09sh3W0cr6IAnhTr1JfbXuYtCsC3Asw--Cb4H6NsVdYDCBE-EKkQeVLSGWtj_DoJCG1-RoDaoDYbbBibpzM5U_ey9B0GZhw9.jfif",
+      "bytes": 29101,
+      "git_blob_sha1": "7b7cd9a3256570be436f45664f498403f9facaee",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "stylized_terrain",
+        "trees",
+        "grass",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/BYrozaJWvpmdEQD3HPOYajh7KCpg4DiXfAUu8P8N3Npb3UiYzR5MUrkSTH8CBs8jzeoP-tqLpeZiAJaKLjpGqckR992Ff6uncONFMN_sFcbW2bN-2B-ljz6JtO1JTdzh7FxZ5Q0ciHndhPUb9ypzIaMu8ToqKeJEBZ2ljY_lkGYhoqSPXvVCvHQBq3Juijsu.jfif",
+      "bytes": 73667,
+      "git_blob_sha1": "38da6926355b700a15fbe1351b23f3f633fab137",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "forest",
+        "ferns",
+        "bark",
+        "lighting"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/Cdogp_8MteGkPG1w2-J4Ao2qljrek2QbVwt4CNyj4Az57ci2i17ouEsvHRCzrcEih4eOcFSaL6PXApqmC_02mRgyCJ8szQHBky49bHQcKBcqgIlHc2BSRD-JqUh0l6SW4J0IJi3L8jT133cwmqPslohD3tDnMLatc.jfif",
+      "bytes": 68677,
+      "git_blob_sha1": "e318b1fd25b5889886bd92f2a6413cf29eeccb2d",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "stylized_vegetation",
+        "terrain",
+        "crosshair",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/QDllnseB66qx5h2EspFTTPo4qaMxdp7Gmtopcx0nxTlbMx__uK62yX5mBPq3yLfRTQG7dI7v6Sf_EiWtUUMEB371Cd7TF0JgWkLZvuz8xQiHtiEvrhWZc3cPYcyS7TBxneWjVch1dkNTJUbXrycCwXa9qgKRVo5gwMo_2e8ktnLMXv7OmvLvRzWf_Fbo0Hd9.jfif",
+      "bytes": 176677,
+      "git_blob_sha1": "363e8bef2150ac8dc8ff501261118e22e97763f0",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "racing",
+        "road",
+        "vehicle",
+        "dashboard_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/R9bJI01o-g_iPUzqzdEb0QgdNzNb5Z_cbgHt6Thytx2AbEkHoXl7NpVfYKuwT66p0i20Rm2P-5hQDcDv_R9X9XSgEdrWEcn_6Tt8SStRwflBF78Iz4YpAdb1iSjCb8iCfNtOGij9Zx9Ad8tqRyDi0HMNdAaBjGEHI3PVBvSSJ571Z6dhWsbC7rg-pD6aHirb.jfif",
+      "bytes": 122957,
+      "git_blob_sha1": "a4816dd6d56de8be4c38399d79f62307aa5ef51b",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "forest",
+        "trees",
+        "rocks",
+        "horse"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/TE5qPYPQ2tV5IZDXVBz-g72DR5ZfHi-XUDX7e1_BsH1GFOx18qJVrfxY_XA1Q7oxM9NCSm659aXK4UPvMEE6t_dqSXpPVA4Via4RZefVS5t1lCZ-4n7cW0iQUN84favmBpseg5TWbK6bh2qfwbJ4E0jr4s2NPdPB_fz2usvHT6GrM7sj.jfif",
+      "bytes": 46270,
+      "git_blob_sha1": "dd93fd0e6a2f1b2e0b846d89cc42ac361a1d6f13",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "isometric",
+        "foliage",
+        "ground_texture"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/VAuHE__aQGr3lSkwNkxaqhXOBLUUBDjd_eoFcJnkV5Hk42dEl3T4s9UBW10njwbqOXQlS3XYHQuuNu2A1vFDHVQbHoNepwbDc9iqQOiQefBaqjP5r7sE0gCqRL2zpcADqanmp5J5H2tpwIc51EN2wNoJh4fB2glt9gn02I6EyIVz79n6qp9mdiLp-zqTkEYX.jfif",
+      "bytes": 316226,
+      "git_blob_sha1": "c1008cbb56b1fbbe66b9e75de9fedba88e9f1dd0",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "mountain",
+        "foliage",
+        "ruins",
+        "distant_geometry"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/ZCb16Ns_chU3mlK6UFwtQyjGxv3D8mFbLsy5XdK0d_cAoKkF50m31IduE845_coZm6gOwAQSpHtxa-zXWJXkjwOKBUw8Z_WUrOYURQZPX7MQo6AU7-q1ZL8GzUeSzw92LM0KgVHRvOp49B4Pg5aUDLAGJf18ecbeJ2VStld_K185-OlnlNKfhdLw4TvTQiHF.jfif",
+      "bytes": 392730,
+      "git_blob_sha1": "57475e80c0e013772c0c5bf3af6b7ba2dbe3a40f",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "urban",
+        "neon",
+        "text",
+        "minimap_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/_PKCPWHvGwEkpHbBzLbC09AFD28MhGfasm6EsQpEyVNaK0Dhgnl2KwgLGsQQqatIg2nCDn4CGSHrxyXimCAMy6QcxhYOJds7zorfY9p0HKsG0NXyfh8cNrCsyPLjLzrMVEgn9Z18wo9bBRdEPouIpk7ZAYe_K8FGIqQwneKXU10dOSdpnGBj1VbVPiaoQhX7.jfif",
+      "bytes": 178125,
+      "git_blob_sha1": "551512dd400db6c1d323309d93a086ba989aff78",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "inventory_ui",
+        "icons",
+        "small_text",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/bmW3GWxEZCN8zyOqlgwciHyap3pQsif4hYcoZTn5t2JC7_6wPk-DKBBG6QZdLFL2MylEXIaC-nan_qWl9TEb8riEZPWs0-qOXH07OSeCT4aux8EuuK9L6QKMLU_XXFn8Z3YsiLfVnChmadc7ID-ZjNFNj255kiYgfSuUPS4bCkpN8iybE6oEsBmn0ffzjIpZ.jfif",
+      "bytes": 403077,
+      "git_blob_sha1": "bc75de2021565128ad88e2817106b3311b99b137",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "urban",
+        "buildings",
+        "distant_geometry"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/cZAF7ZwwSU8AzwPBUXpCf0fitsEBePenuOVnMGOn_qn2f62FhFErcbAUiF7ocR2REIDkp8gUykWIPdWnm1L-ThgmD9qskP3kTL6RifjZnUwtOr8D80vloh17q7tdHSf6ItrNq_-yspVWGcmweIO97gel1HoNvtYKUPy-vgbgigb3Nq50Cf9j9YPSylnIXejW.jfif",
+      "bytes": 317339,
+      "git_blob_sha1": "deaaedcf5613091a61e88ba215d9e3f5674dd984",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "urban",
+        "neon",
+        "vegetation",
+        "minimap_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/dZk2QLj7jhjMtT_dzxUJ1rVOpYsMU9IComCyg1klUw3PEhytMIomvF6QDW6hL-V1N8sNXIXEbNQ99HciOArow87BpjIN29oeHuNNQrIlZvJ-TqbTuoZPmBZaipxpndu9L7lFVKdXdJU-LgKsGgNIWpaF7kv5ibxWoG2NX3EKyjDW2_6EQJIYjdK6ZEducw99.jfif",
+      "bytes": 91231,
+      "git_blob_sha1": "95fc5e3cdc3fdb185c2d909dde8628cb1f61da4c",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "combat_scene",
+        "vegetation",
+        "particles",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/enaJWg21GVWckxE6gjfaNk7MCo6e37mYeqTCBFTE_z1TrkfC5wfyW37Ltbf9cbaf1RBP6BtwYsvtIpoGr4qBATy50ckOO6gAWK8tZcGrMfrLLPhdjPb6XVM6GEcUJfsCIbzkz0vT8Nc13JbqWwgt5QEyNiuK_AdqGaw9ADUUprzDJ2uCBBOyrYhuCUXUvQBz.jfif",
+      "bytes": 57351,
+      "git_blob_sha1": "914509519a665539d7ec1483d7071d4f849396aa",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "wood",
+        "water",
+        "foliage",
+        "character"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/h4m8ZPS2vyZZE5OlKx3I9m3EdUZn3800R2-STSSKkuKh5nOI5OldeNIqD-N3hEirq4ux1CJp5bBYylOw6dsJXaKXYMn1wbNIFcFMXQJ1OUtA6Upf8XECFy98dXJNFgntpc7DohwBsaUg_gKpk4Q-U1UnCuLyqeyPDKwjQjulbjKTp_HqdPzSDLZ4jVVGjuKx.jfif",
+      "bytes": 206234,
+      "git_blob_sha1": "37b688def5047c8cc3c0f7b4e6fec450c3d38b55",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "rocky_terrain",
+        "vegetation",
+        "sky",
+        "quest_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/hfvPFXQwD1VlIlFwmIK7oWq2hZPYCmzmODOKvdp_qBsiIiZHCfzGMcn1yek0Hk4Jql-BPdoQ3vnJ4fpF-Ybm_qn57tXcpKtCEvAlRZjP6of7pUYncO94i1_jE9McNj2-ewO3S5Uy10sluv9Z0Ga-nGoBSBSleVPzXm9Rq-jGXOpu9hRh5n4LkuWXmufmYiPs.jfif",
+      "bytes": 198563,
+      "git_blob_sha1": "926469762ca8f1ee49e477f7f695b805d8a6da21",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "cockpit",
+        "mountains",
+        "instrument_panels",
+        "text"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/i2B0MAjERGvTeA1femJ0q8z0g3nQ9yorPqCq0WqSjxTaZAVEOENzzFceHDES3RXytrQxL8pBOZZwe_-nHH0cEYfSaw3qVG3NfJ_XXchLiVNfMfYNJO07Ynw2-tSAQ809EI-ztbhOuR-bV8QtGXYWjlNZzSN2Ask5KhRD1-mRmSazvPdXmMWVOr-bBRPSfYgB.jfif",
+      "bytes": 1163624,
+      "git_blob_sha1": "88b469b89f977d0be2801bbb091c7404cb820589",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "city_simulation",
+        "terrain",
+        "vegetation",
+        "distant_geometry"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/lWeldEu0K_0Z61LRNdumqQb7Mpj73K-BePhLcnOLaArgIMa4HEiAkvzSFR2DuK4szbtRimd-ZDSNalxZ31lrCA3i0X0gDylSO1H7vGqFwlCj142UcXlY5JtC01BGl7h5le2Bu-ygfIJrLMKF-RacvIkSSGnuUzZglb2vT6vyDmnA6Pab34LOibZaQhes6e5T.jfif",
+      "bytes": 94081,
+      "git_blob_sha1": "def68407ef5315e3fab7d3d9515ea7514e64725d",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "racing",
+        "desert",
+        "motion_blur",
+        "hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/mKQ0ZTbHZtGtgFx2ZTfkleBNKlgIf9ZsF7PxoDZJyNhbKtoJao-2_2owZhgPzY2WME6_Yv497_4meWjIMny3BIJglwJHSnR92I68c6pZ6xs8MU0nC2UVZ6q-PW07Zf4YAI3u6xa3Nj2QsX6Du_SGoireUcAtBXm9m72QonCHXq7m_P72.jfif",
+      "bytes": 26565,
+      "git_blob_sha1": "bc1baa65f7ec843651960ace865c33bb3efb6c92",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "hills",
+        "grass",
+        "trees",
+        "crosshair"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/nudiJhZBFR2GCDw7hgc30Pnlys1tnD58iKJAyEFXx0cjhpusn0gmRIp34cFsos96PueExChycroUdpxDAn6CtnhOyAVZdwcJF-eldtIR0N9acrmlo7JGDFo83N-rF1pdOg5BRfh-B0Q4Ktb5A79XL8pPVF_SJqE-GxqasFy5oUNMx_I9DUCi3ZGT6rl3kONy.jfif",
+      "bytes": 302482,
+      "git_blob_sha1": "000405658c76dad0ed2cd04cedad00f76cc0ae54",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "forest",
+        "grass",
+        "trees",
+        "minimap_hud"
+      ]
+    },
+    {
+      "path": "Imagens e modelos pra IA/oVM7K0t3OnvoJZm3I8OPc--RNCPTbuUQW-k6N3IbRBiZXbh2ZBfvveeUUry_gxth7MnzvdBlVI0aHVP_PcZc6eYbeYvU47LeSWs8yNei54MfWoWlCcr07fRtJxNhPXSjWkXTN-mL2U5-NijhIWidlLvFQOc0QF-bFznxJd_BY5mchWV9GfO5g_x0bmt316vK.jfif",
+      "bytes": 405949,
+      "git_blob_sha1": "e18e9cb09d6116400f9548079a073a79d1b7f492",
+      "kind": "game_screenshot_reference",
+      "format": "jfif",
+      "visual_tags": [
+        "desert",
+        "rock",
+        "weathering",
+        "vehicle"
+      ]
+    }
+  ],
+  "archives": [
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Bark001_4K-JPG.zip",
+      "bytes": 59717788,
+      "git_blob_sha1": "ad4b3196427ce6f6d968a696a3042cc17b19dc81",
+      "kind": "archive",
+      "archive_filename": "Bark001_4K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Bark014_2K-JPG.zip",
+      "bytes": 29750598,
+      "git_blob_sha1": "fc8dab3aad5f166c6ca9b93cccf60976555cca1c",
+      "kind": "archive",
+      "archive_filename": "Bark014_2K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Foliage008_4K-JPG.zip",
+      "bytes": 16504669,
+      "git_blob_sha1": "4ac518b8b1258988fa8ca52f6a54cca71594160f",
+      "kind": "archive",
+      "archive_filename": "Foliage008_4K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Grass004_2K-JPG.zip",
+      "bytes": 39900302,
+      "git_blob_sha1": "031b583ffb18f6e43f03a99938882b88e3bef6e9",
+      "kind": "archive",
+      "archive_filename": "Grass004_2K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Ground023_2K-JPG.zip",
+      "bytes": 35005586,
+      "git_blob_sha1": "db0b4a803b001fa741612571211fa42a1c49347e",
+      "kind": "archive",
+      "archive_filename": "Ground023_2K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/LeafSet005_2K-PNG.zip",
+      "bytes": 26729020,
+      "git_blob_sha1": "2c4ec7a8853467bfb90c288bb41eb0c774b1f755",
+      "kind": "archive",
+      "archive_filename": "LeafSet005_2K-PNG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/LeafSet026_8K-JPG.zip",
+      "bytes": 61473309,
+      "git_blob_sha1": "fb134f4e2735cd707f16b4bc24b7fd17dbcc4fe8",
+      "kind": "archive",
+      "archive_filename": "LeafSet026_8K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/LeafSet030_2K-PNG.zip",
+      "bytes": 29446696,
+      "git_blob_sha1": "64515769571fb7c0cd6b627833304c1a131cc603",
+      "kind": "archive",
+      "archive_filename": "LeafSet030_2K-PNG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Leaking009_4K-PNG.zip",
+      "bytes": 29344478,
+      "git_blob_sha1": "f4f954bd5fda7dfebce2b53572a5d93fb25fb75f",
+      "kind": "archive",
+      "archive_filename": "Leaking009_4K-PNG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Planks027A_2K-JPG.zip",
+      "bytes": 25282872,
+      "git_blob_sha1": "cb785303a6ccb10d02e008b28e10ff84752584b1",
+      "kind": "archive",
+      "archive_filename": "Planks027A_2K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/SBS_-_Tiny_Texture_Pack_2_-_512x512.zip",
+      "bytes": 76797317,
+      "git_blob_sha1": "dc21e609ae69e877498ff6c4ccb6410a2f24d4c8",
+      "kind": "archive",
+      "archive_filename": "SBS_-_Tiny_Texture_Pack_2_-_512x512.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/Tiles108_4K-JPG.zip",
+      "bytes": 18750992,
+      "git_blob_sha1": "82dcf8c01a87b7764d86f2e3094aad7873385b90",
+      "kind": "archive",
+      "archive_filename": "Tiles108_4K-JPG.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/forest_leaves_02_2k.blend.zip",
+      "bytes": 20209901,
+      "git_blob_sha1": "1ce34a1dc2a65c254af23e04a07237c422f3f35f",
+      "kind": "archive",
+      "archive_filename": "forest_leaves_02_2k.blend.zip",
+      "inner_contents_inspected": false
+    },
+    {
+      "path": "Imagens e modelos pra IA/materiais AIU1/tree_stump_01_4k.blend.zip",
+      "bytes": 54045075,
+      "git_blob_sha1": "d7236213ea4cc7e061d29710c3281b14fd39a9e9",
+      "kind": "archive",
+      "archive_filename": "tree_stump_01_4k.blend.zip",
+      "inner_contents_inspected": false
+    }
+  ],
+  "summary": {
+    "image_count": 22,
+    "archive_count": 14,
+    "total_bytes": 527946981
+  },
+  "notes": [
+    "All 22 image files were retrieved and visually inspected in this session.",
+    "The 14 ZIP files are inventoried by Git path and byte size; ZIP members have not been extracted or inspected.",
+    "git_blob_sha1 is Git's object ID, not a SHA-256 digest. tools/index_assets.py computes SHA-256 and reads image dimensions locally.",
+    "Original repository assets are untouched."
+  ]
+}
