@@ -53,9 +53,9 @@ A captura usa Windows.Graphics.Capture e mantém a textura D3D11 fora do callbac
 
 ## Ainda falta para chamar de pronto
 
-- Conectar captura, pré-processamento, inferência por quadro e apresentação ao jogo.
-- Remover transferências CPU desnecessárias e construir o caminho GPU-resident/zero-copy.
-- Reconstrução temporal com histórico de quadros, movimento e estabilidade de detalhes.
+- Validar o overlay em jogos e monitores reais; fullscreen exclusivo, HDR, anti-cheat e múltiplos monitores ainda não foram testados.
+- Remover transferências CPU desnecessárias e construir um caminho GPU-resident com buffers e I/O binding compatíveis com DirectML.
+- Implementar reconstrução temporal com histórico de quadros, estimativa de movimento e estabilidade de detalhes.
 - Validação de HUD em coordenadas reais e mais variedade de jogos/capturas.
 - Benchmark de FPS, latência, uso de VRAM e estabilidade na RX 560 física.
 - Testes visuais com artefatos e comparação A/B contra bicúbico/FSR.
