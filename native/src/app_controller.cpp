@@ -311,6 +311,7 @@ void AppController::runStillPreview() {
                 const std::size_t pixel = static_cast<std::size_t>(y) *
                     static_cast<std::size_t>(output_width) + static_cast<std::size_t>(x);
                 const auto to_byte = [](float value) -> uchar {
+                    if (!std::isfinite(value)) value = 0.0f;
                     const float normalized = std::clamp(value, 0.0f, 1.0f);
                     return static_cast<uchar>(std::lround(normalized * 255.0f));
                 };

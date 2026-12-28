@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <cstdint>
 #include <QString>
 #include <QStringList>
 #include <memory>
