@@ -1,6 +1,10 @@
 name: AIU1 trained ONNX runtime validation
 
 on:
+  workflow_run:
+    workflows: ["AIU1 full dataset retraining"]
+    types: [completed]
+    branches: ["aiu1/part-1-foundation"]
   push:
     branches: ["aiu1/**"]
     paths:
@@ -11,7 +15,7 @@ on:
       training_run_id:
         description: GitHub Actions run ID containing aiu1-trained-experimental-model
         required: true
-        default: "52250025808"
+        default: "52256219664"
 
 permissions:
   actions: read
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   validate-trained-models:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,11 +48,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: aiu1-trained-experimental-model
-          run-id: ${{ github.event.workflow_run.id || inputs.training_run_id || '52250025808' }}
+          run-id: ${{ github.event.workflow_run.id || inputs.training_run_id || '52256219664' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
 
-      - name: Run all 15 ONNX models and compare with PyTorch
+      - name: Run all 20 ONNX models and compare with PyTorch
         run: |
           python tools/validate_onnx_models.py \
             --artifact-root artifact \
