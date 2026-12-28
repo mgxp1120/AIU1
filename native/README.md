@@ -21,13 +21,29 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\Release\aiu1_diagnostics.exe
 ~~~
 
+## Validate an exported model
+
+After configuring the optional ONNX Runtime package, the diagnostics tool can load a model, inspect its IO tensor contract and run one synthetic inference:
+
+~~~powershell
+.\build\Release\aiu1_diagnostics.exe --validate-model .\exported\aiu1_Qualidade_Alta.onnx
+~~~
+
+To request a DirectML adapter (use an index reported by the normal diagnostics output):
+
+~~~powershell
+.\build\Release\aiu1_diagnostics.exe --validate-model .\exported\aiu1_Qualidade_Alta.onnx --directml-adapter 0
+~~~
+
+When the model has dynamic spatial dimensions, the one-shot validation uses the 1280×720 quality input. The command prints the selected backend, IO names/shapes and inference time. A DirectML initialization failure is reported and falls back to CPU.
+
 ## Capture requirements and limitations
 
 - Windows 10 version 1903 (build 18362) or newer for HWND-based GraphicsCaptureItem creation.
 - The caller must initialize WinRT/COM on the thread that calls start.
 - The selected HWND must be valid and have a non-zero client size. Minimized/closed windows are not reliable capture targets.
 - The returned texture is a capture-pool resource kept alive by the CapturedD3D11Frame frame handle. Consumers must release frames promptly; the queue is bounded to two pending frames and wait_get_latest drops older queued frames.
-- This capture layer does not yet resize/present a destination swap chain, run ONNX inference, or make the game render at a chosen internal resolution. The game must be configured separately.
+- This capture layer does not yet resize/present a destination swap chain, run ONNX inference for each captured frame, or make the game render at a chosen internal resolution. The game must be configured separately.
 - Anti-cheat protected and exclusive-fullscreen behavior remains game/OS dependent; no injection or hooks are used.
 
 ## ONNX Runtime inference layer
