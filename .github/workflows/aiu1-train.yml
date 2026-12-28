@@ -8,7 +8,7 @@ on:
     paths:
       - ".github/workflows/aiu1-train.yml"
       - "aiu1/models/**"
-      - "aiu1/data/**"
+      - "aiu1/data/**"\n      - "aiu1/config.py"
       - "aiu1/training/**"
       - "aiu1/inference/**"
       - "tools/prepare_training_data.py"
@@ -101,7 +101,7 @@ jobs:
             --output runs/aiu1/evaluation.json \
             --validation-fraction 0.2
 
-      - name: Export all 3 x 5 fixed ONNX models
+      - name: Export all 4 x 5 fixed ONNX models
         run: |
           python -m aiu1.inference.export_onnx \
             --checkpoint runs/aiu1/best.pt \
