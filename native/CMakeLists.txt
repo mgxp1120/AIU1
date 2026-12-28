@@ -67,4 +67,22 @@ endif()
 enable_testing()
 add_executable(aiu1_native_tests tests/core_tests.cpp)
 target_link_libraries(aiu1_native_tests PRIVATE aiu1_native_core)
+
+# Keep assert-based checks active in Release builds (MSVC defines NDEBUG there).
+if(MSVC)
+    target_compile_options(aiu1_native_tests PRIVATE /UNDEBUG)
+else()
+    target_compile_options(aiu1_native_tests PRIVATE -UNDEBUG)
+endif()
+
 add_test(NAME aiu1_native_core_tests COMMAND aiu1_native_tests)
+
+# The default CI deliberately omits ONNX Runtime. Verify that the model-test
+# CLI reports this condition through a non-zero exit code instead of crashing.
+if(NOT AIU1_ENABLE_ONNXRUNTIME)
+    add_test(
+        NAME aiu1_onnx_runtime_unavailable_cli
+        COMMAND aiu1_diagnostics --validate-model aiu1_missing_test_model.onnx
+    )
+    set_tests_properties(aiu1_onnx_runtime_unavailable_cli PROPERTIES WILL_FAIL TRUE)
+endif()
