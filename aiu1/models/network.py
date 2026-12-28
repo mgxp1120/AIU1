@@ -2,6 +2,8 @@
 
 The network predicts a learned residual over a bicubic reference. It accepts an
 explicit output size, so non-integer scale factors do not require pixel shuffle.
+High-resolution heads use depthwise-separable convolutions to limit the cost
+of processing 1080p feature maps on entry-level GPUs.
 """
 
 from __future__ import annotations
@@ -70,7 +72,7 @@ class EfficientResidualBlock(nn.Module):
 class AIU1Net(nn.Module):
     """Compact residual SR model with arbitrary output sizes."""
 
-    def __init__(self, channels: int = 32, blocks: int = 6) -> None:
+    def __init__(self, channels: int = 24, blocks: int = 6) -> None:
         super().__init__()
         if channels < 8 or blocks < 6:
             raise ValueError("AIU1Net requires channels >= 8 and at least 6 blocks.")
@@ -79,17 +81,20 @@ class AIU1Net(nn.Module):
             EfficientResidualBlock(channels) for _ in range(blocks)
         )
         self.body_tail = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
+        # Cheap high-resolution head: depthwise spatial mixing + pointwise RGB projection.
         self.reconstruction = nn.Sequential(
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
             nn.GELU(),
-            nn.Conv2d(channels, 3, kernel_size=3, padding=1),
+            nn.Conv2d(channels, 3, kernel_size=1),
         )
+        # Máxima adds an extra learned refinement pass. Input channels are
+        # low-resolution feature channels + the 3-channel predicted residual.
         self.max_refine = nn.Sequential(
-            nn.Conv2d(6, channels, kernel_size=3, padding=1),
+            nn.Conv2d(channels + 3, channels, kernel_size=1),
             nn.GELU(),
-            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
             nn.GELU(),
-            nn.Conv2d(channels, 3, kernel_size=3, padding=1),
+            nn.Conv2d(channels, 3, kernel_size=1),
         )
 
     def forward(
