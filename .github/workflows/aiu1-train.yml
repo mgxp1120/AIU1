@@ -51,6 +51,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-train.txt
 
+      - name: Download Poly Haven CC0 diffuse texture references
+        run: |
+          python tools/download_polyhaven_textures.py \
+            --output datasets/polyhaven_cc0 \
+            --max-assets 48 \
+            --max-file-mb 16
+
       - name: Prepare game screenshots and material color maps
         run: |
           python tools/prepare_training_data.py \
@@ -112,6 +119,7 @@ jobs:
             runs/aiu1/evaluation.json
             runs/aiu1/onnx/*.onnx
             datasets/aiu1/prepare_report.json
+            datasets/polyhaven_cc0/polyhaven_report.json
             datasets/aiu1/hud_annotations.template.json
           if-no-files-found: error
           retention-days: 30
