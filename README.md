@@ -16,18 +16,18 @@ AIU1 é um projeto em desenvolvimento para reconstrução espacial de imagens de
 
 ## Treinamento experimental
 
-O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao longo do conjunto), além das referências CC0 do Poly Haven, prepara os screenshots e materiais locais, treina por 40 épocas em CPU, avalia em grupos reservados e exporta os 20 ONNX. O resultado é publicado como artefato temporário do workflow, não como versão final. O job agora tem limite de 180 minutos; o treino pode ser interrompido por limite de tempo ou disponibilidade do runner.
+O workflow GitHub Actions baixa até 256 imagens HR do DIV2K (amostradas ao longo do conjunto), além das referências CC0 do Poly Haven, prepara os screenshots e materiais locais, treina por 40 épocas em CPU, avalia em grupos reservados e exporta 20 ONNX (4 perfis × 5 potências) na próxima execução concluída. O resultado é publicado como artefato temporário do workflow, não como versão final. O job tem limite de 180 minutos; o treino pode ser interrompido por limite de tempo ou disponibilidade do runner.
 
 O primeiro experimento de 10 épocas gerou pesos reais, mas o ganho sobre bicúbico foi praticamente zero (aprox. 0,0005 dB em PSNR). Esse checkpoint é apenas uma linha de base; não deve ser usado como prova de reconstrução avançada.
 
 
 ### Resultado do retreinamento completo (28/12/2026)
 
-O workflow `AIU1 full dataset retraining` concluiu 40 épocas em CPU e publicou 20 modelos ONNX no artefato `aiu1-trained-experimental-model` (execução GitHub Actions 52250025808). A preparação registrou 417 imagens: 256 DIV2K, 91 mapas de albedo/cor, 48 imagens externas CC0 do Poly Haven e 22 screenshots; 341 grupos de origem. A validação reservou 87 imagens e comparou cada potência com bicúbico usando a mesma entrada LR sintética.
+O workflow `AIU1 full dataset retraining` concluiu 40 épocas em CPU e publicou 15 modelos ONNX para os três perfis originais no artefato `aiu1-trained-experimental-model` (execução GitHub Actions 52250025808). A preparação registrou 417 imagens: 256 DIV2K, 91 mapas de albedo/cor, 48 imagens externas CC0 do Poly Haven e 22 screenshots; 341 grupos de origem. A validação reservou 87 imagens e comparou cada potência com bicúbico usando a mesma entrada LR sintética.
 
 Ganhos medidos de PSNR sobre bicúbico: Qualidade +0,348 a +0,365 dB; Equilibrado +0,355 a +0,363 dB; Desempenho +0,073 a +0,080 dB. Os ganhos de SSIM foram, respectivamente, aproximadamente +0,010 a +0,011, +0,014 a +0,015 e +0,0028 a +0,0030. Isso é uma melhoria mensurável neste conjunto, mas ainda modesta. O próprio relatório classifica a validação como pequena e diagnóstica, não como benchmark de generalização.
 
-Nenhuma screenshot teve retângulos HUD anotados manualmente nesta execução (0 imagens anotadas); apenas priors fracas foram usadas em 11 imagens de treino. A CI verificou a estrutura dos 15 grafos ONNX, mas o workflow Windows ainda não executou os 15 modelos treinados no ONNX Runtime nem mediu desempenho na RX 560. A qualidade visual e a compatibilidade em jogos reais continuam pendentes.
+Nenhuma screenshot teve retângulos HUD anotados manualmente nesta execução (0 imagens anotadas); apenas priors fracas foram usadas em 11 imagens de treino. A estrutura dos 15 grafos originais passou pelo `onnx.checker`; a primeira tentativa de inferência ONNX Runtime falhou por um caminho de importação do script de CI, que já foi corrigido. A validação completa dos modelos treinados e o desempenho na RX 560 continuam pendentes.
 
 O treinamento usa pares sintéticos: cada imagem HR é reduzida e degradada online para produzir sua entrada LR. Isso não equivale a capturar a mesma cena de jogo em duas resoluções reais. Texturas de albedo ajudam a aprender padrões de superfície, mas não substituem variedade de cenas completas, sombras dinâmicas ou movimento.
 
@@ -119,12 +119,12 @@ O workflow `AIU1 full dataset retraining` terminou com sucesso na versão anteri
 |---|---:|---:|---:|---:|
 | Qualidade (1,5×) | +0,348 dB | +0,360 dB | +0,365 dB | +0,365 dB |
 | Equilibrado (2×) | +0,355 dB | +0,361 dB | +0,363 dB | +0,363 dB |
-| Desempenho (2,248×) | +0,073 dB | +0,077 dB | +0,078 dB | +0,080 dB |
+| Desempenho (2,248×) | +0,073 dB | +0,077 dB | +0,078 dB | +0,080 dB |\n| Ultra-desempenho (3×) | Aguardando novo treino e validação | Aguardando | Aguardando | Aguardando |
 
 Os ganhos de SSIM também foram positivos nesse teste. O resultado é uma melhoria mensurável sobre bicúbico no cenário sintético avaliado, mas **não comprova qualidade em jogos reais nem generalização ampla**. O próprio relatório classifica o split como pequeno e diagnóstico. O modelo ainda é uma rede espacial compacta que adiciona um residual aprendido à base bicúbica; não é uma rede temporal, não recebe vetores de movimento do jogo e não foi treinada com pares LR/HR capturados simultaneamente de jogos.
 
-O workflow exportou 15 modelos ONNX e todos passaram pelo `onnx.checker`. Isso valida a estrutura dos grafos, não substitui uma inferência de ponta a ponta em hardware real. A CI Windows compilou a aplicação Qt/MSVC, executou os testes nativos, verificou ONNX Runtime com um modelo identidade de smoke test e publicou o runtime. Ainda falta executar inferência de ponta a ponta com os 15 modelos treinados, comparar imagens visuais e medir FPS/latência na RX 560 física.
+O workflow anterior exportou 15 modelos ONNX para os três perfis originais e todos passaram pelo `onnx.checker`. Isso valida a estrutura dos grafos, não substitui uma inferência de ponta a ponta em hardware real. A CI Windows compilou a aplicação Qt/MSVC, executou os testes nativos, verificou ONNX Runtime com um modelo identidade de smoke test e publicou o runtime. Ainda falta executar inferência de ponta a ponta com os modelos treinados, concluir o novo treinamento do perfil Ultra-desempenho, comparar imagens visuais e medir FPS/latência na RX 560 física.
 
 O aplicativo procura automaticamente os nomes de modelo correspondentes ao perfil e potência em `models/`, incluindo subpastas. O pacote Windows deve manter `models/baseline-experimental/` ao lado do executável.
 
-**Próximas validações obrigatórias:** inferência real dos 15 grafos com ONNX Runtime, inspeção visual em screenshots de jogos fora do treino, anotação manual de HUD, testes de movimento/oclusão, benchmark na RX 560 e validação de captura/overlay em jogos reais. Até lá, o AIU1 continua experimental e a PR permanece draft.
+**Próximas validações obrigatórias:** inferência real dos 20 grafos com ONNX Runtime, inspeção visual em screenshots de jogos fora do treino, anotação manual de HUD, testes de movimento/oclusão, benchmark na RX 560 e validação de captura/overlay em jogos reais. Até lá, o AIU1 continua experimental e a PR permanece draft.
