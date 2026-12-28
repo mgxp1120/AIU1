@@ -63,7 +63,8 @@ void GraphicsCaptureSource::create_device(std::uint32_t adapter_index) {
 
     DXGI_ADAPTER_DESC1 description{};
     winrt::check_hresult(adapter->GetDesc1(&description));
-    if ((description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0) {
+    if ((description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 ||
+        description.VendorId == 0x1414) {
         throw std::runtime_error("A software DXGI adapter cannot be used for game capture.");
     }
 
