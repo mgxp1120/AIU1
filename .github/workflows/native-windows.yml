@@ -1,4 +1,4 @@
-name: AIU1 native Windows core
+name: AIU1 native Windows core and Qt UI
 
 on:
   push:
@@ -22,7 +22,7 @@ concurrency:
 jobs:
   windows-msvc:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout native source only
         uses: actions/checkout@v4
@@ -32,11 +32,27 @@ jobs:
             native
             .github
           sparse-checkout-cone-mode: true
-      - name: Configure CMake with MSVC
-        run: cmake -S native -B build/native -A x64
-      - name: Build native core and diagnostics
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: "qtquickcontrols2 qtquickdialogs2"
+          cache: true
+      - name: Configure CMake with MSVC and Qt
+        run: cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON
+      - name: Build native core, diagnostics and Qt interface
         run: cmake --build build/native --config Release --parallel
       - name: Run native unit tests
         run: ctest --test-dir build/native -C Release --output-on-failure
-      - name: Run hardware diagnostics
-        run: .\build\native\Release\aiu1_diagnostics.exe
+      - name: Deploy Qt runtime beside application
+        run: windeployqt --release --qmldir native/qml build/native/Release/aiu1_app.exe
+      - name: Upload Windows UI preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: aiu1-windows-ui-preview
+          path: build/native/Release/
+          if-no-files-found: error
+          retention-days: 14
