@@ -72,7 +72,10 @@ if(AIU1_ENABLE_ONNXRUNTIME)
 endif()
 
 if(AIU1_BUILD_GUI)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 QuickDialogs2)
+    # Quick Dialogs and Quick Controls are QML modules shipped as part of
+    # Qt Declarative in the official Qt 6.8 Essentials package. Only Controls
+    # has a C++ target; FileDialog is discovered by the QML module scanner.
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
     qt_standard_project_setup(REQUIRES 6.8)
     qt_add_executable(aiu1_app WIN32
         src/qt_main.cpp
@@ -89,7 +92,6 @@ if(AIU1_BUILD_GUI)
         aiu1_native_core
         Qt6::Quick
         Qt6::QuickControls2
-        Qt6::QuickDialogs2
     )
     if(AIU1_ENABLE_ONNXRUNTIME)
         add_custom_command(TARGET aiu1_app POST_BUILD

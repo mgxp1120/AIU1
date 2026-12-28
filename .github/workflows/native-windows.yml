@@ -32,14 +32,13 @@ jobs:
             native
             .github
           sparse-checkout-cone-mode: true
-      - name: Install Qt 6.8
+      - name: Install Qt 6.8 Essentials
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.8.3"
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: "qtquickcontrols2 qtquickdialogs2"
           cache: true
       - name: Configure CMake with MSVC and Qt
         run: cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON

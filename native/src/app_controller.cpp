@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QUrl>
 #include <exception>
+#include <utility>
 #include <vector>
 
 namespace aiu1 {
@@ -55,7 +56,7 @@ QString AppController::datasetPath() const { return dataset_path_; }
 QString AppController::gpuSummary() const { return gpu_summary_; }
 QString AppController::runtimeStatus() const { return runtime_status_; }
 QString AppController::captureStatus() const {
-    return QStringLiteral("Captura disponível como base; captura contínua, inferência e saída ainda não estão ligadas.");
+    return QStringLiteral("Camada de captura implementada; captura contínua, inferência e apresentação ainda não estão conectadas.");
 }
 QString AppController::modelStatus() const { return model_status_; }
 bool AppController::modelValidated() const noexcept { return model_validated_; }
