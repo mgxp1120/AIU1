@@ -12,6 +12,7 @@ on:
       - "aiu1/inference/**"
       - "tools/prepare_training_data.py"
       - "tools/download_polyhaven_textures.py"
+      - "tools/download_div2k.py"
       - "tools/evaluate_checkpoint.py"
       - "requirements-train.txt"
       - "assets/catalog.json"
@@ -28,7 +29,7 @@ concurrency:
 jobs:
   train-and-export:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
@@ -59,12 +60,20 @@ jobs:
             --max-assets 48 \
             --max-file-mb 16
 
+      - name: Download DIV2K high-resolution training images
+        run: |
+          python tools/download_div2k.py \
+            --output datasets/external/DIV2K \
+            --split train \
+            --max-images 256
+
       - name: Prepare game screenshots and material color maps
         run: |
           python tools/prepare_training_data.py \
             --assets-root "Imagens e modelos pra IA" \
             --catalog assets/catalog.json \
             --external-assets-root datasets/polyhaven_cc0 \
+            --extra-images-root datasets/external/DIV2K/DIV2K_train_HR \
             --output datasets/aiu1
           cat datasets/aiu1/prepare_report.json
 
@@ -73,7 +82,7 @@ jobs:
           python -m aiu1.training.train \
             --data-dir datasets/aiu1 \
             --output-dir runs/aiu1 \
-            --epochs 60 \
+            --epochs 40 \
             --batch-size 4 \
             --patch-size 128 \
             --learning-rate 0.0003 \
@@ -122,6 +131,7 @@ jobs:
             runs/aiu1/onnx/*.onnx
             datasets/aiu1/prepare_report.json
             datasets/polyhaven_cc0/polyhaven_report.json
+            datasets/external/DIV2K/DIV2K_train_HR/.aiu1-complete
             datasets/aiu1/hud_annotations.template.json
           if-no-files-found: error
           retention-days: 30
