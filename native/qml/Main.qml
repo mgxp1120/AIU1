@@ -270,20 +270,47 @@ ApplicationWindow {
                             color: aiu1.previewImageUrl.length > 0 ? "#86d8b2" : "#a0aec3"
                             font.pixelSize: 10; wrapMode: Text.WordWrap
                         }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
-                            color: "#0d1522"; border.color: "#26374f"; clip: true
-                            Image {
-                                anchors.fill: parent; anchors.margins: 6
-                                source: aiu1.previewImageUrl
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
+                        RowLayout {
+                            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 8
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
+                                color: "#0d1522"; border.color: "#26374f"; clip: true
+                                ColumnLayout {
+                                    anchors.fill: parent; anchors.margins: 5; spacing: 4
+                                    Text { text: "ENTRADA"; color: "#7f94b1"; font.pixelSize: 9; font.bold: true }
+                                    Image {
+                                        Layout.fillWidth: true; Layout.fillHeight: true
+                                        source: aiu1.previewInputUrl
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                    }
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: aiu1.previewInputUrl.length === 0
+                                    text: "Sem imagem"
+                                    color: "#667993"; font.pixelSize: 10
+                                }
                             }
-                            Text {
-                                anchors.centerIn: parent
-                                visible: aiu1.previewImageUrl.length === 0
-                                text: "A imagem reconstruída aparecerá aqui"
-                                color: "#667993"; font.pixelSize: 10
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 8
+                                color: "#0d1522"; border.color: "#26374f"; clip: true
+                                ColumnLayout {
+                                    anchors.fill: parent; anchors.margins: 5; spacing: 4
+                                    Text { text: "RECONSTRUÍDA"; color: "#7f94b1"; font.pixelSize: 9; font.bold: true }
+                                    Image {
+                                        Layout.fillWidth: true; Layout.fillHeight: true
+                                        source: aiu1.previewImageUrl
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                    }
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: aiu1.previewImageUrl.length === 0
+                                    text: "Sem saída"
+                                    color: "#667993"; font.pixelSize: 10
+                                }
                             }
                         }
                     }

@@ -59,6 +59,9 @@ int AppController::selectedAdapterIndex() const { return selected_adapter_index_
 QString AppController::modelPath() const { return model_path_; }
 QString AppController::datasetPath() const { return dataset_path_; }
 QString AppController::previewInputPath() const { return preview_input_path_; }
+QString AppController::previewInputUrl() const {
+    return preview_input_path_.isEmpty() ? QString() : QUrl::fromLocalFile(preview_input_path_).toString();
+}
 QString AppController::previewImageUrl() const { return preview_image_url_; }
 QString AppController::previewStatus() const { return preview_status_; }
 QString AppController::gpuSummary() const { return gpu_summary_; }
@@ -233,6 +236,15 @@ void AppController::runStillPreview() {
     }
 
     try {
+        const QString expected_model = QStringLiteral("aiu1_%1_%2")
+            .arg(selected_resolution_, selected_power_);
+        const QString selected_model = QFileInfo(model_path_).completeBaseName();
+        if (selected_model.compare(expected_model, Qt::CaseInsensitive) != 0) {
+            throw std::runtime_error(
+                QStringLiteral("O modelo deve corresponder ao perfil/potência atuais: %1.onnx")
+                    .arg(expected_model).toStdString());
+        }
+
         const auto info = model_engine_->model_info();
         if (!info.has_value() || info->input_shape.size() != 4) {
             throw std::runtime_error("O modelo não fornece um tensor de entrada NCHW válido.");

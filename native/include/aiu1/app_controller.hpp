@@ -21,6 +21,7 @@ class AppController final : public QObject {
     Q_PROPERTY(QString modelPath READ modelPath WRITE setModelPath NOTIFY modelPathChanged)
     Q_PROPERTY(QString datasetPath READ datasetPath WRITE setDatasetPath NOTIFY datasetPathChanged)
     Q_PROPERTY(QString previewInputPath READ previewInputPath WRITE setPreviewInputPath NOTIFY previewChanged)
+    Q_PROPERTY(QString previewInputUrl READ previewInputUrl NOTIFY previewChanged)
     Q_PROPERTY(QString previewImageUrl READ previewImageUrl NOTIFY previewChanged)
     Q_PROPERTY(QString previewStatus READ previewStatus NOTIFY previewChanged)
     Q_PROPERTY(QString gpuSummary READ gpuSummary NOTIFY diagnosticsChanged)
@@ -43,6 +44,7 @@ public:
     QString modelPath() const;
     QString datasetPath() const;
     QString previewInputPath() const;
+    QString previewInputUrl() const;
     QString previewImageUrl() const;
     QString previewStatus() const;
     QString gpuSummary() const;
