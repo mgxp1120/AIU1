@@ -14,6 +14,13 @@ def test_degradation_generates_valid_lr_batch():
         assert float(lr.min()) >= 0.0 and float(lr.max()) <= 1.0
 
 
+def test_fixed_validation_degradation_is_repeatable():
+    hr = torch.rand(1, 3, 64, 64)
+    first = degrade_batch(hr, scale=2.0, randomize=False)
+    second = degrade_batch(hr, scale=2.0, randomize=False)
+    assert torch.equal(first, second)
+
+
 def test_degradation_rejects_invalid_channels():
     try:
         degrade_batch(torch.rand(1, 1, 32, 32))
