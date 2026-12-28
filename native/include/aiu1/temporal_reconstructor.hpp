@@ -15,7 +15,7 @@ struct TemporalStats {
 };
 
 // CPU reference implementation for motion-compensated temporal stabilization.
-// Motion is estimated on a small luminance pyramid; only confident, in-bounds
+// Motion is estimated on a small luminance grid; only confident, in-bounds
 // reprojections are blended into the current neural output.
 class TemporalReconstructor final {
 public:
