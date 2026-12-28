@@ -6,6 +6,15 @@ on:
     branches: ["aiu1/**"]
     paths:
       - ".github/workflows/aiu1-train.yml"
+      - "aiu1/models/**"
+      - "aiu1/data/**"
+      - "aiu1/training/**"
+      - "aiu1/inference/**"
+      - "tools/prepare_training_data.py"
+      - "tools/evaluate_checkpoint.py"
+      - "requirements-train.txt"
+      - "assets/catalog.json"
+      - "Imagens e modelos pra IA/**"
   workflow_dispatch:
 
 permissions:
