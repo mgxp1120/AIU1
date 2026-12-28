@@ -1,4 +1,4 @@
-"""Export fixed-shape ONNX graphs for the 3 x 5 AIU1 profiles."""
+"""Export fixed-shape ONNX graphs for the 4 x 5 AIU1 profiles."""
 from __future__ import annotations
 import argparse
 from pathlib import Path
