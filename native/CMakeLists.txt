@@ -14,6 +14,7 @@ add_library(aiu1_native_core
     src/window_catalog.cpp
     src/graphics_capture_source.cpp
     src/onnx_runtime.cpp
+    src/temporal_reconstructor.cpp
 )
 target_include_directories(aiu1_native_core PUBLIC include)
 target_compile_features(aiu1_native_core PUBLIC cxx_std_20)
