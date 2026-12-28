@@ -64,9 +64,10 @@ jobs:
           python -m aiu1.training.train \
             --data-dir datasets/aiu1 \
             --output-dir runs/aiu1 \
-            --epochs 10 \
+            --epochs 60 \
             --batch-size 4 \
             --patch-size 128 \
+            --learning-rate 0.0003 \
             --workers 2 \
             --device cpu \
             --hud-weight 4 \
