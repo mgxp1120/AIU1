@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(AIU1Native VERSION 0.2.0 LANGUAGES CXX)
+project(AIU1Native VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "The native AIU1 platform layer currently requires Windows.")
@@ -29,6 +29,7 @@ target_compile_options(aiu1_native_core PRIVATE
 )
 target_link_libraries(aiu1_native_core PUBLIC d3d11 dxgi dxguid windowsapp)
 
+set(AIU1_ORT_RUNTIME_DLLS "")
 if(AIU1_ENABLE_ONNXRUNTIME)
     if(NOT AIU1_ORT_ROOT)
         message(FATAL_ERROR "Set AIU1_ORT_ROOT to the extracted Microsoft.ML.OnnxRuntime.DirectML package root.")
@@ -42,11 +43,38 @@ if(AIU1_ENABLE_ONNXRUNTIME)
     target_include_directories(aiu1_native_core PRIVATE "${AIU1_ORT_INCLUDE_DIR}")
     target_compile_definitions(aiu1_native_core PRIVATE AIU1_HAS_ONNXRUNTIME=1)
     target_link_libraries(aiu1_native_core PRIVATE "${AIU1_ORT_LIBRARY}")
-    set(AIU1_ORT_RUNTIME_DLL "${AIU1_ORT_DLL}" CACHE FILEPATH "ONNX Runtime DLL")
+
+    # DirectML's EP and supporting native libraries may be separate DLLs.
+    file(GLOB AIU1_ORT_RUNTIME_DLLS CONFIGURE_DEPENDS
+        "${AIU1_ORT_ROOT}/runtimes/win-x64/native/*.dll")
+    if(NOT AIU1_ORT_RUNTIME_DLLS)
+        message(FATAL_ERROR "No x64 ONNX Runtime DLLs found under ${AIU1_ORT_ROOT}/runtimes/win-x64/native")
+    endif()
+    file(GLOB AIU1_DIRECTML_PACKAGES LIST_DIRECTORIES true
+        "${AIU1_ORT_ROOT}/../Microsoft.AI.DirectML.*")
+    foreach(package_dir IN LISTS AIU1_DIRECTML_PACKAGES)
+        file(GLOB directml_dlls
+            "${package_dir}/bin/x64-win/*.dll"
+            "${package_dir}/runtimes/win-x64/native/*.dll")
+        list(APPEND AIU1_ORT_RUNTIME_DLLS ${directml_dlls})
+    endforeach()
+    list(REMOVE_DUPLICATES AIU1_ORT_RUNTIME_DLLS)
 endif()
+
+function(aiu1_copy_ort_runtime target_name)
+    if(AIU1_ENABLE_ONNXRUNTIME)
+        foreach(runtime_dll IN LISTS AIU1_ORT_RUNTIME_DLLS)
+            add_custom_command(TARGET ${target_name} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${runtime_dll}" "$<TARGET_FILE_DIR:${target_name}>"
+                VERBATIM)
+        endforeach()
+    endif()
+endfunction()
 
 add_executable(aiu1_diagnostics src/main.cpp)
 target_link_libraries(aiu1_diagnostics PRIVATE aiu1_native_core)
+aiu1_copy_ort_runtime(aiu1_diagnostics)
 
 enable_testing()
 add_executable(aiu1_native_tests tests/core_tests.cpp)
@@ -63,18 +91,7 @@ if(NOT AIU1_ENABLE_ONNXRUNTIME)
     set_tests_properties(aiu1_onnx_runtime_unavailable_cli PROPERTIES WILL_FAIL TRUE)
 endif()
 
-if(AIU1_ENABLE_ONNXRUNTIME)
-    foreach(target aiu1_diagnostics)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${AIU1_ORT_DLL}" "$<TARGET_FILE_DIR:${target}>")
-    endforeach()
-endif()
-
 if(AIU1_BUILD_GUI)
-    # Quick Dialogs and Quick Controls are QML modules shipped as part of
-    # Qt Declarative in the official Qt 6.8 Essentials package. Only Controls
-    # has a C++ target; FileDialog is discovered by the QML module scanner.
     find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
     qt_standard_project_setup(REQUIRES 6.8)
     qt_add_executable(aiu1_app WIN32
@@ -93,9 +110,5 @@ if(AIU1_BUILD_GUI)
         Qt6::Quick
         Qt6::QuickControls2
     )
-    if(AIU1_ENABLE_ONNXRUNTIME)
-        add_custom_command(TARGET aiu1_app POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${AIU1_ORT_DLL}" "$<TARGET_FILE_DIR:aiu1_app>")
-    endif()
+    aiu1_copy_ort_runtime(aiu1_app)
 endif()

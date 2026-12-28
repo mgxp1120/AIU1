@@ -22,7 +22,7 @@ concurrency:
 jobs:
   windows-msvc:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - name: Checkout native source only
         uses: actions/checkout@v4
@@ -32,6 +32,7 @@ jobs:
             native
             .github
           sparse-checkout-cone-mode: true
+
       - name: Install Qt 6.8 Essentials
         uses: jurplel/install-qt-action@v4
         with:
@@ -40,15 +41,71 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           cache: true
-      - name: Configure CMake with MSVC and Qt
-        run: cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON
+
+      - name: Install ONNX Runtime DirectML NuGet package
+        shell: pwsh
+        run: |
+          $nuget = Get-Command nuget -ErrorAction SilentlyContinue
+          if ($null -eq $nuget) {
+            Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/latest/nuget.exe" -OutFile "nuget.exe"
+            $nugetExe = ".\nuget.exe"
+          } else {
+            $nugetExe = $nuget.Source
+          }
+          & $nugetExe install Microsoft.ML.OnnxRuntime.DirectML -Version 1.24.4 -OutputDirectory build/packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "NuGet failed to install ONNX Runtime DirectML." }
+          $ort = Get-ChildItem build/packages -Directory -Filter "Microsoft.ML.OnnxRuntime.DirectML.*" | Select-Object -First 1
+          if ($null -eq $ort) { throw "ONNX Runtime DirectML package directory was not found." }
+          "AIU1_ORT_ROOT=$($ort.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using ONNX Runtime package at $($ort.FullName)"
+
+      - name: Configure CMake with MSVC, Qt and ONNX Runtime
+        shell: pwsh
+        run: |
+          cmake -S native -B build/native -A x64 -DAIU1_BUILD_GUI=ON -DAIU1_ENABLE_ONNXRUNTIME=ON -DAIU1_ORT_ROOT="$env:AIU1_ORT_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configuration failed." }
+
       - name: Build native core, diagnostics and Qt interface
         run: cmake --build build/native --config Release --parallel
+
       - name: Run native unit tests
         run: ctest --test-dir build/native -C Release --output-on-failure
+
+      - name: Create a small ONNX identity model
+        shell: pwsh
+        run: |
+          python -m pip install onnx==1.16.2
+          @'
+          import onnx
+          from onnx import TensorProto, helper
+          image = helper.make_tensor_value_info("image", TensorProto.FLOAT, [1, 3, 64, 64])
+          upscaled = helper.make_tensor_value_info("upscaled", TensorProto.FLOAT, [1, 3, 64, 64])
+          node = helper.make_node("Identity", ["image"], ["upscaled"])
+          graph = helper.make_graph([node], "AIU1Smoke", [image], [upscaled])
+          model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)])
+          model.ir_version = 9
+          onnx.checker.check_model(model)
+          onnx.save(model, "build/native/aiu1_smoke.onnx")
+          '@ | Set-Content -Path build/native/create_smoke_model.py -Encoding utf8
+          python build/native/create_smoke_model.py
+          if ($LASTEXITCODE -ne 0) { throw "Failed to generate smoke ONNX model." }
+
+      - name: Validate ONNX Runtime CPU inference
+        shell: pwsh
+        run: |
+          .\build\native\Release\aiu1_diagnostics.exe --validate-model .\build\native\aiu1_smoke.onnx
+          if ($LASTEXITCODE -ne 0) { throw "ONNX Runtime CPU inference smoke test failed." }
+
+      - name: Probe DirectML and permit explicit CPU fallback
+        shell: pwsh
+        run: |
+          .\build\native\Release\aiu1_diagnostics.exe --validate-model .\build\native\aiu1_smoke.onnx --directml-adapter 0
+          if ($LASTEXITCODE -ne 0) { throw "DirectML provider initialization and CPU fallback both failed." }
+
       - name: Deploy Qt runtime beside application
         run: windeployqt --release --qmldir native/qml build/native/Release/aiu1_app.exe
-      - name: Upload Windows UI preview
+
+      - name: Upload Windows UI and ONNX runtime preview
         uses: actions/upload-artifact@v4
         with:
           name: aiu1-windows-ui-preview
