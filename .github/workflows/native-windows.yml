@@ -3,17 +3,35 @@ name: AIU1 native Windows core
 on:
   push:
     branches: ["main", "aiu1/**"]
+    paths:
+      - "native/**"
+      - ".github/workflows/**"
+      - "README.md"
   pull_request:
     branches: ["main"]
+    paths:
+      - "native/**"
+      - ".github/workflows/**"
+      - "README.md"
   workflow_dispatch:
+
+concurrency:
+  group: aiu1-native-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows-msvc:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - name: Checkout
+      - name: Checkout native source only
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            README.md
+            native
+            .github
+          sparse-checkout-cone-mode: true
       - name: Configure CMake with MSVC
         run: cmake -S native -B build/native -A x64
       - name: Build native core and diagnostics

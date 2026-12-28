@@ -3,17 +3,44 @@ name: AIU1 Python tests
 on:
   push:
     branches: ["main", "aiu1/**"]
+    paths:
+      - "aiu1/**"
+      - "tests/**"
+      - "tools/**"
+      - "requirements-train.txt"
+      - ".github/workflows/**"
+      - "README.md"
   pull_request:
     branches: ["main"]
+    paths:
+      - "aiu1/**"
+      - "tests/**"
+      - "tools/**"
+      - "requirements-train.txt"
+      - ".github/workflows/**"
+      - "README.md"
   workflow_dispatch:
+
+concurrency:
+  group: aiu1-python-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit-tests:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - name: Checkout
+      - name: Checkout source only
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            README.md
+            requirements-train.txt
+            aiu1
+            tools
+            tests
+            .github
+          sparse-checkout-cone-mode: true
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
