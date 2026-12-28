@@ -11,7 +11,7 @@ namespace aiu1 {
 namespace {
 constexpr int kGridWidth = 160;
 constexpr int kGridHeight = 90;
-constexpr int kBlock = 8;
+constexpr int kBlock = 4;
 constexpr int kSearch = 4;
 constexpr float kSceneCutThreshold = 0.115f;
 constexpr float kMaxTemporalWeight = 0.22f;
@@ -78,10 +78,10 @@ TemporalStats TemporalReconstructor::process(
                     for (int dx = -kSearch; dx <= kSearch; ++dx) {
                         float error = 0.0f;
                         int samples = 0;
-                        for (int y = y0; y < y1; y += 2) {
+                        for (int y = y0; y < y1; ++y) {
                             const int py = y + dy;
                             if (py < 0 || py >= kGridHeight) continue;
-                            for (int x = x0; x < x1; x += 2) {
+                            for (int x = x0; x < x1; ++x) {
                                 const int px = x + dx;
                                 if (px < 0 || px >= kGridWidth) continue;
                                 const auto ci = static_cast<std::size_t>(y) * kGridWidth + x;
