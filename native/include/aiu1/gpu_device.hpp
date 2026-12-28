@@ -10,6 +10,7 @@ namespace aiu1 {
 
 enum class GpuVendor : std::uint8_t {
     Unknown,
+    Software,
     Nvidia,
     Amd,
     Intel,
