@@ -181,7 +181,7 @@ ApplicationWindow {
                             Text { text: "03"; color: "#4f8cff"; font.pixelSize: 11; font.bold: true }
                             Text { text: "Modelo neural ONNX"; color: "#f0f5ff"; font.pixelSize: 16; font.bold: true }
                         }
-                        Text { text: "Arquivo do modelo"; color: "#91a2bb"; font.pixelSize: 11 }
+                        Text { text: "Modelo compatível detectado automaticamente na pasta models. A seleção manual continua disponível como alternativa."; color: "#91a2bb"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 7
                             TextField {
