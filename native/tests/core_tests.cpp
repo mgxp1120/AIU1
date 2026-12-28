@@ -3,6 +3,7 @@
 #include "aiu1/onnx_runtime.hpp"
 #include "aiu1/tensor_contract.hpp"
 #include "aiu1/temporal_reconstructor.hpp"
+#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <stdexcept>
