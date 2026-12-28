@@ -11,6 +11,7 @@ on:
       - "aiu1/training/**"
       - "aiu1/inference/**"
       - "tools/prepare_training_data.py"
+      - "tools/download_polyhaven_textures.py"
       - "tools/evaluate_checkpoint.py"
       - "requirements-train.txt"
       - "assets/catalog.json"
@@ -63,6 +64,7 @@ jobs:
           python tools/prepare_training_data.py \
             --assets-root "Imagens e modelos pra IA" \
             --catalog assets/catalog.json \
+            --external-assets-root datasets/polyhaven_cc0 \
             --output datasets/aiu1
           cat datasets/aiu1/prepare_report.json
 
