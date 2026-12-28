@@ -27,9 +27,7 @@ class ChannelAttention(nn.Module):
 class SpatialAttention(nn.Module):
     def __init__(self) -> None:
         super().__init__()
-        self.gate = nn.Sequential(
-            nn.Conv2d(2, 1, kernel_size=7, padding=3), nn.Sigmoid()
-        )
+        self.gate = nn.Sequential(nn.Conv2d(2, 1, kernel_size=7, padding=3), nn.Sigmoid())
 
     def forward(self, x: Tensor) -> Tensor:
         mean = x.mean(dim=1, keepdim=True)
@@ -40,9 +38,7 @@ class SpatialAttention(nn.Module):
 class EfficientResidualBlock(nn.Module):
     def __init__(self, channels: int) -> None:
         super().__init__()
-        self.depthwise = nn.Conv2d(
-            channels, channels, kernel_size=3, padding=1, groups=channels
-        )
+        self.depthwise = nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels)
         self.expand = nn.Conv2d(channels, channels * 2, kernel_size=1)
         self.activation = nn.GELU()
         self.project = nn.Conv2d(channels * 2, channels, kernel_size=1)
@@ -59,7 +55,6 @@ class EfficientResidualBlock(nn.Module):
 
 
 def _subpixel_head(channels: int, factor: int) -> nn.Sequential:
-    """Predict factor² RGB subpixels per source pixel."""
     return nn.Sequential(
         nn.Conv2d(channels, channels, kernel_size=3, padding=1, groups=channels),
         nn.GELU(),
@@ -102,9 +97,7 @@ class AIU1Net(nn.Module):
         if channels < 8 or blocks < 6:
             raise ValueError("AIU1Net requires channels >= 8 and at least 6 blocks.")
         self.stem = nn.Conv2d(3, channels, kernel_size=3, padding=1)
-        self.blocks = nn.ModuleList(
-            EfficientResidualBlock(channels) for _ in range(blocks)
-        )
+        self.blocks = nn.ModuleList(EfficientResidualBlock(channels) for _ in range(blocks))
         self.body_tail = nn.Conv2d(channels, channels, kernel_size=3, padding=1)
         self.reconstruction2 = _subpixel_head(channels, 2)
         self.reconstruction3 = _subpixel_head(channels, 3)
@@ -115,12 +108,7 @@ class AIU1Net(nn.Module):
         _initialize_residual_projection(self.reconstruction3, 3)
         _initialize_residual_projection(self.max_refine3, 3)
 
-    def forward(
-        self,
-        x: Tensor,
-        output_size: tuple[int, int],
-        power: str = "Máxima",
-    ) -> Tensor:
+    def forward(self, x: Tensor, output_size: tuple[int, int], power: str = "Máxima") -> Tensor:
         if power not in POWER_LEVELS:
             raise ValueError(f"Unknown AIU1 power level: {power}")
         if x.ndim != 4 or x.shape[1] != 3:
@@ -128,16 +116,16 @@ class AIU1Net(nn.Module):
         if len(output_size) != 2 or min(output_size) <= 0:
             raise ValueError("output_size must be a positive (height, width) tuple.")
 
-        base = F.interpolate(
-            x, size=output_size, mode="bicubic", align_corners=False
-        ).clamp(0.0, 1.0)
+        base = F.interpolate(x, size=output_size, mode="bicubic", align_corners=False).clamp(0.0, 1.0)
         if power == "Desativada":
             return base
 
         scale = max(output_size[0] / x.shape[-2], output_size[1] / x.shape[-1])
-        # 854→1920 is ≈2.248x; using a 3x head there would create a
-        # 1440p residual just to downsample it to 1080p.
-        factor = 2 if scale <= 2.25 else 3
+        # All three fixed profiles use 2x or 3x heads. 854x480 -> 1080p is
+        # 2.25x, so the 3x branch is intentionally used and then low-pass
+        # reduced to 1080p. Training samples the matching 1920/854 scale.
+        factor = 2 if scale <= 2.0 else 3
+
         features = self.stem(x)
         for block in self.blocks[:ACTIVE_BLOCKS[power]]:
             features = block(features)
@@ -146,26 +134,19 @@ class AIU1Net(nn.Module):
         if factor == 2:
             subpixels = self.reconstruction2(features)
             if power == "Máxima":
-                subpixels = subpixels + 0.5 * self.max_refine2(
-                    torch.cat((features, subpixels), dim=1)
-                )
+                subpixels = subpixels + 0.5 * self.max_refine2(torch.cat((features, subpixels), dim=1))
         else:
             subpixels = self.reconstruction3(features)
             if power == "Máxima":
-                subpixels = subpixels + 0.5 * self.max_refine3(
-                    torch.cat((features, subpixels), dim=1)
-                )
+                subpixels = subpixels + 0.5 * self.max_refine3(torch.cat((features, subpixels), dim=1))
 
         residual = F.pixel_shuffle(subpixels, factor)
         if residual.shape[-2:] != output_size:
             # TorchScript ONNX export does not support interpolate(antialias=True).
-            # A small depthwise box filter before a possible downscale reduces
-            # aliasing using a standard Conv node supported by DirectML/ONNX.
+            # A 3x3 low-pass Conv is portable to ONNX/DirectML before bilinear resize.
             if residual.shape[-2] > output_size[0] or residual.shape[-1] > output_size[1]:
                 channels = residual.shape[1]
                 low_pass = residual.new_full((channels, 1, 3, 3), 1.0 / 9.0)
                 residual = F.conv2d(residual, low_pass, padding=1, groups=channels)
-            residual = F.interpolate(
-                residual, size=output_size, mode="bilinear", align_corners=False
-            )
+            residual = F.interpolate(residual, size=output_size, mode="bilinear", align_corners=False)
         return (base + residual).clamp(0.0, 1.0)
