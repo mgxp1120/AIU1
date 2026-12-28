@@ -7,6 +7,8 @@
 #include "aiu1/temporal_reconstructor.hpp"
 #include "aiu1/window_catalog.hpp"
 #include <QDesktopServices>
+#include <QCoreApplication>
+#include <QDirIterator>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -194,6 +196,7 @@ private:
 AppController::AppController(QObject* parent)
     : QObject(parent), dataset_path_(QDir::current().filePath(QStringLiteral("datasets/aiu1"))) {
     refreshDiagnostics();
+    discoverAndValidateModel();
 }
 AppController::~AppController() { stopLiveProcessing(); }
 QStringList AppController::resolutionModes() const {
@@ -232,14 +235,16 @@ int AppController::selectedTargetIndex() const { return selected_target_index_; 
 void AppController::setSelectedResolution(const QString& value) {
     if (resolutionModes().contains(value) && selected_resolution_ != value) {
         selected_resolution_ = value;
-        invalidate_model(QStringLiteral("Resolução alterada. Selecione e valide o ONNX correspondente."));
+        invalidate_model(QStringLiteral("Resolução alterada. Procurando automaticamente o modelo compatível..."));
+        discoverAndValidateModel();
         emit settingsChanged();
     }
 }
 void AppController::setSelectedPower(const QString& value) {
     if (powerLevels().contains(value) && selected_power_ != value) {
         selected_power_ = value;
-        invalidate_model(QStringLiteral("Potência alterada. Selecione e valide o ONNX correspondente."));
+        invalidate_model(QStringLiteral("Potência alterada. Procurando automaticamente o modelo compatível..."));
+        discoverAndValidateModel();
         emit settingsChanged();
     }
 }
@@ -273,6 +278,55 @@ void AppController::setDatasetPath(const QString& value) {
     if (dataset_path_ == value) return;
     dataset_path_ = value;
     emit datasetPathChanged();
+}
+
+void AppController::discoverAndValidateModel() {
+    if (!OnnxRuntimeEngine::is_compiled()) return;
+
+    const QString expected_name = QStringLiteral("aiu1_%1_%2.onnx")
+        .arg(selected_resolution_, selected_power_);
+    QStringList roots{
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models")),
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/baseline-experimental")),
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/experimental")),
+        QDir(QDir::currentPath()).filePath(QStringLiteral("models")),
+        QDir(QDir::currentPath()).filePath(QStringLiteral("models/baseline-experimental"))
+    };
+    roots.removeDuplicates();
+
+    QString discovered_path;
+    for (const QString& root : roots) {
+        if (!QDir(root).exists()) continue;
+        QDirIterator iterator(root, QStringList{QStringLiteral("*.onnx")},
+                               QDir::Files, QDirIterator::Subdirectories);
+        while (iterator.hasNext()) {
+            const QString candidate = iterator.next();
+            if (QFileInfo(candidate).fileName().compare(expected_name, Qt::CaseInsensitive) == 0) {
+                discovered_path = QFileInfo(candidate).absoluteFilePath();
+                break;
+            }
+        }
+        if (!discovered_path.isEmpty()) break;
+    }
+
+    if (discovered_path.isEmpty()) {
+        if (!model_path_.isEmpty()) {
+            model_path_.clear();
+            emit modelPathChanged();
+        }
+        model_engine_.reset();
+        model_validated_ = false;
+        model_status_ = QStringLiteral("Modelo %1 não encontrado. Coloque os modelos na pasta models e reinicie o AIU1, ou selecione um arquivo manualmente.")
+            .arg(expected_name);
+        emit modelStatusChanged();
+        return;
+    }
+
+    if (model_path_ != discovered_path) {
+        model_path_ = discovered_path;
+        emit modelPathChanged();
+    }
+    validateModel();
 }
 
 void AppController::invalidate_model(const QString& reason) {
@@ -361,11 +415,22 @@ void AppController::validateModel() {
         return;
     }
     try {
+        const QString expected_name = QStringLiteral("aiu1_%1_%2")
+            .arg(selected_resolution_, selected_power_);
+        if (file_info.completeBaseName().compare(expected_name, Qt::CaseInsensitive) != 0) {
+            throw std::runtime_error(
+                QStringLiteral("O arquivo não corresponde ao perfil/potência atuais. Esperado: %1.onnx")
+                    .arg(expected_name).toStdString());
+        }
         auto candidate = std::make_unique<OnnxRuntimeEngine>();
         std::optional<int> adapter;
-        if (selected_backend_ == QStringLiteral("DirectML")) {
-            if (directml_adapter_ids_.empty()) throw std::runtime_error("Nenhum adaptador físico disponível para DirectML.");
-            adapter = directml_adapter_ids_.at(static_cast<std::size_t>(selected_adapter_index_));
+        bool cpu_fallback = false;
+        if (selected_backend_ == QStringLiteral("DirectML") && !directml_adapter_ids_.empty()) {
+            const auto safe_index = std::min(
+                static_cast<std::size_t>(selected_adapter_index_), directml_adapter_ids_.size() - 1u);
+            adapter = directml_adapter_ids_.at(safe_index);
+        } else if (selected_backend_ == QStringLiteral("DirectML")) {
+            cpu_fallback = true;
         }
         candidate->load(model_path_.toStdWString(), adapter);
         const auto info = candidate->model_info();
@@ -387,6 +452,8 @@ void AppController::validateModel() {
         QString message = QStringLiteral("Modelo validado · %1 · %2 ms · entrada %3 · saída %4")
             .arg(QString::fromStdString(candidate->active_backend()))
             .arg(elapsed_ms, 0, 'f', 2).arg(shape_text(input_shape)).arg(shape_text(output.shape));
+        if (cpu_fallback)
+            message += QStringLiteral("\nDirectML sem adaptador físico disponível; usando CPU automaticamente.");
         if (!candidate->last_error().empty())
             message += QStringLiteral("\nAviso: %1").arg(QString::fromStdString(candidate->last_error()));
         model_engine_ = std::move(candidate);
